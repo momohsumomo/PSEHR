@@ -265,6 +265,7 @@ export function ClinicOutpatientPage() {
     prevRx,
     historyVisits,
     ensureVisitDetail,
+    workspaceReadyFor,
     currentRx: apiCurrentRx,
     patientResource,
     encounterResource,
@@ -1588,6 +1589,46 @@ export function ClinicOutpatientPage() {
   }, [currentDate, saveDraft, selected, ccText, displayDiagnoses, currentRx, session?.pharmacist]);
   printSimpleSlipRef.current = printVisitReceipt;
 
+  const [receiptAsk, setReceiptAsk] = useState<string | null>(null);
+  const [receiptGo, setReceiptGo] = useState<string | null>(null);
+  const askListReceipt = useCallback(
+    (encounterId: string) => {
+      setSelectedEncounterId(encounterId);
+      setReceiptGo(null);
+      setReceiptAsk(encounterId);
+    },
+    [setSelectedEncounterId],
+  );
+  useEffect(() => {
+    if (!receiptAsk) return;
+    if (!isList || selectedEncounterId !== receiptAsk) {
+      setReceiptAsk(null);
+      return;
+    }
+    if (selected?.encounterId !== receiptAsk) return;
+    if (apiMode && workspaceReadyFor !== receiptAsk) return;
+    setReceiptAsk(null);
+    setSaveDraft(
+      buildVisitSaveDraft({
+        selected,
+        diagnoses: displayDiagnoses,
+        currentRx,
+        doctor: doctorDisplayName(selected.doctorName, selected.doctorId),
+        doctorId: selected.doctorId,
+        pharmacist: session?.pharmacist || lastPharmacist(),
+        consultFeeDefault: loadClinicRegisterDefaults().consultFeeDefault,
+        drugs: catalog.drugs,
+        usages: catalog.usages,
+      }),
+    );
+    setReceiptGo(receiptAsk);
+  }, [receiptAsk, isList, selectedEncounterId, selected, apiMode, workspaceReadyFor, displayDiagnoses, currentRx, session?.pharmacist, catalog.drugs, catalog.usages]);
+  useEffect(() => {
+    if (!receiptGo) return;
+    setReceiptGo(null);
+    if (isList && selectedEncounterId === receiptGo) printVisitReceipt();
+  }, [receiptGo, isList, selectedEncounterId, printVisitReceipt]);
+
   const openLabSheet = useCallback(() => {
     const lines = labSlipLines(currentRx);
     if (!lines.length) return;
@@ -2676,11 +2717,17 @@ export function ClinicOutpatientPage() {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (gateOpen) return;
+      const fnKey = /^F([1-9]|10)$/.test(ev.key);
       if (replyAsk) {
-        if (ev.key === "F9") ev.preventDefault();
+        if (fnKey) ev.preventDefault();
         return;
       }
       if (ev.key === "Escape") return;
+      if (saveLayerOpen) {
+        if (fnKey) ev.preventDefault();
+        if (ev.key === "F9") onF9();
+        return;
+      }
       if (
         confirmOpen ||
         finderOpen ||
@@ -2688,6 +2735,13 @@ export function ClinicOutpatientPage() {
         checkInAsk != null ||
         prebookAskId != null ||
         noCardAskId != null ||
+        insertAsk != null ||
+        depositAsk != null ||
+        dupAsk != null ||
+        retiredRxAsk != null ||
+        qualityAsk != null ||
+        cloudAgainAsk ||
+        leaveAsk ||
         deleteOpen ||
         stubId ||
         icInfoOpen ||
@@ -2695,8 +2749,19 @@ export function ClinicOutpatientPage() {
         registerOptionsOpen ||
         patientEditOpen ||
         certificateOpen ||
-        printMenuOpen
+        printMenuOpen ||
+        lookOpen ||
+        paletteOpen ||
+        refundOpen ||
+        otherMenuOpen
       ) {
+        if (fnKey) ev.preventDefault();
+        return;
+      }
+      if (!isList) {
+        if (fnKey) ev.preventDefault();
+        if (ev.key === "F8") setIcInfoOpen(true);
+        else if (isChart && ev.key === "F9") onF9();
         return;
       }
       const typing =
@@ -2873,6 +2938,17 @@ export function ClinicOutpatientPage() {
     openListPatient,
     prebookAskId,
     noCardAskId,
+    newPatientQuery,
+    checkInAsk,
+    insertAsk,
+    depositAsk,
+    dupAsk,
+    retiredRxAsk,
+    qualityAsk,
+    cloudAgainAsk,
+    leaveAsk,
+    lookOpen,
+    refundOpen,
   ]);
 
   const appliedPackageRef = useRef<string | null>(null);
@@ -3455,6 +3531,7 @@ export function ClinicOutpatientPage() {
               selectedId={selectedEncounterId}
               onSelect={setSelectedEncounterId}
               onOpen={openListPatient}
+              onFinishedContextMenu={askListReceipt}
               onStatusChange={onStatusChange}
               mode="table"
               variant="page"

@@ -1584,6 +1584,7 @@ export function useClinicWorkspace(options?: {
     prevRx,
     historyVisits,
     ensureVisitDetail,
+    workspaceReadyFor: workspaceLive ? workspaceFor : "",
     currentRx,
     patientResource,
     encounterResource,

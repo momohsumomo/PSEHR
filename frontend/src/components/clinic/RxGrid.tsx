@@ -224,9 +224,31 @@ function patchWithTotal(
 }
 
 /** Yisheng-style Rx grid: pickers on right-click for qty/route/sig/days */
-type BodyPhrase = { code: string; name: string };
+type BodyPhrase = { code: string; name: string; strokes?: number };
 
 const strokeOrder = new Intl.Collator("zh-Hant-u-co-stroke");
+
+const CN_DIGITS = "\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d";
+
+function strokeLabel(n: number): string {
+  if (!n) return "\u5176\u4ed6";
+  if (n === 2) return "\u5169\u5283";
+  const tens = Math.floor(n / 10);
+  const ones = n % 10;
+  const head = tens === 0 ? "" : tens === 1 ? "\u5341" : `${CN_DIGITS[tens]}\u5341`;
+  return `${head}${ones ? CN_DIGITS[ones] : ""}\u5283`;
+}
+
+function groupByStroke(rows: BodyPhrase[]): { strokes: number; rows: BodyPhrase[] }[] {
+  const groups = new Map<number, BodyPhrase[]>();
+  for (const row of rows) {
+    const key = row.strokes && row.strokes > 0 ? row.strokes : 0;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a || 999) - (b || 999))
+    .map(([strokes, list]) => ({ strokes, rows: list.sort(byStroke) }));
+}
 
 function byStroke(a: BodyPhrase, b: BodyPhrase): number {
   const byName = strokeOrder.compare(a.name, b.name);
@@ -268,9 +290,9 @@ function BodySiteDialog({
     };
   }, []);
   const q = query.trim();
-  const shown = phrases
-    .filter((row) => !q || row.name.includes(q) || row.code.includes(q))
-    .sort(byStroke);
+  const groups = groupByStroke(
+    phrases.filter((row) => !q || row.name.includes(q) || row.code.includes(q)),
+  );
   const toggle = (name: string) => {
     setPicked((prev) => {
       const next = prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name];
@@ -291,7 +313,7 @@ function BodySiteDialog({
   return createPortal(
     <div className="fixed inset-0 z-[240] flex items-center justify-center bg-black/35" onMouseDown={onClose}>
       <div
-        className="flex max-h-[80vh] w-[min(36rem,94vw)] flex-col border-2 border-[#003C74] bg-[#F0F0F0] shadow-lg"
+        className="flex max-h-[80vh] w-[min(40rem,94vw)] flex-col border-2 border-[#003C74] bg-[#F0F0F0] shadow-lg"
         style={{ fontFamily: HIS_FONT }}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -318,21 +340,30 @@ function BodySiteDialog({
             addTyped();
           }}
         />
-        <div className="m-2 grid min-h-0 flex-1 grid-cols-5 gap-px overflow-auto border border-[#808080] bg-[#808080]">
-          {shown.map((row) => {
-            const on = picked.includes(row.name);
-            return (
-              <button
-                key={`${row.code}-${row.name}`}
-                type="button"
-                className="bg-white px-1 py-0.5 text-left text-[12px]"
-                style={{ background: on ? "#FFFF80" : "#fff" }}
-                onClick={() => toggle(row.name)}
-              >
-                {row.name}
-              </button>
-            );
-          })}
+        <div className="m-2 flex min-h-0 flex-1 flex-col gap-px overflow-auto border border-[#808080] bg-[#808080]">
+          {groups.map((group) => (
+            <div key={group.strokes} className="flex shrink-0 gap-px">
+              <div className="flex w-14 shrink-0 items-start justify-center bg-[#E8E0C0] py-0.5 text-[12px] font-bold">
+                {strokeLabel(group.strokes)}
+              </div>
+              <div className="grid flex-1 grid-cols-5 content-start gap-px bg-white">
+                {group.rows.map((row) => {
+                  const on = picked.includes(row.name);
+                  return (
+                    <button
+                      key={`${row.code}-${row.name}`}
+                      type="button"
+                      className="select-none px-1 py-0.5 text-left text-[12px] outline outline-1 outline-[#C0C0C0]"
+                      style={{ background: on ? "#FFFF80" : "#fff" }}
+                      onDoubleClick={() => toggle(row.name)}
+                    >
+                      {row.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
         <div className="flex justify-end gap-2 px-2 py-1">
           <button

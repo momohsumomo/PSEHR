@@ -102,24 +102,24 @@ export function OutpatientSidebarQueue({
       {/* Waiting ~55% */}
       <div className="flex min-h-0 flex-[11] flex-col overflow-hidden">
         <div
-          className="shrink-0 px-2 py-0.5 text-[11px] font-bold text-white"
-          style={{ background: "#2060A0" }}
+          className="shrink-0 px-2 py-0.5 text-[12px] font-bold text-black"
+          style={{ background: "#EED980" }}
         >
           {"\u5019\u8a3a\u6e05\u55ae"} ({live.length}) · {currentDate}
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto" style={{ background: "#103060" }}>
+        <ul className="min-h-0 flex-1 overflow-y-auto" style={{ background: "#FFFBE0" }}>
           {live.map((e) => {
             const sel = selectedEncounterId === e.encounterId;
             return (
               <li key={e.encounterId}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-1 border-b px-1.5 py-0.5 text-left text-[11px] leading-tight"
+                  className="flex w-full items-center gap-1 border-b px-1.5 py-1 text-left text-[14px] font-bold leading-tight"
                   style={{
-                    borderColor: "#204080",
-                    background: sel ? "#FFFF80" : "transparent",
-                    color: sel ? "#000" : "#C0E0FF",
-                    fontWeight: sel ? 700 : 400,
+                    borderColor: "#E0D8A8",
+                    background: sel ? "#FFE060" : "transparent",
+                    color: "#000",
+                    boxShadow: sel ? "inset 0 0 0 2px #806000" : undefined,
                   }}
                   onClick={() => {
                     if (onOpenChart) onOpenChart(e.encounterId);
@@ -130,8 +130,8 @@ export function OutpatientSidebarQueue({
                     else setSelectedEncounterId(e.encounterId);
                   }}
                 >
-                  <span className="w-4 shrink-0 font-bold">{statusMark(e.queueStatus)}</span>
-                  <span className="w-8 shrink-0 font-mono tabular-nums">
+                  <span className="w-5 shrink-0">{statusMark(e.queueStatus)}</span>
+                  <span className="w-10 shrink-0 font-mono tabular-nums">
                     {String(e.queueNumber ?? "\u2014").padStart(3, "0")}
                   </span>
                   <span
@@ -140,14 +140,14 @@ export function OutpatientSidebarQueue({
                   >
                     {e.patientDisplay || "\u2014"}
                   </span>
-                  <span className="w-10 shrink-0 truncate text-[10px] opacity-90">{sexAge(e)}</span>
-                  <span className="w-8 shrink-0 font-mono text-[10px] opacity-80">{cardTail(e)}</span>
+                  <span className="w-14 shrink-0 truncate text-[12px]">{sexAge(e)}</span>
+                  <span className="w-10 shrink-0 font-mono text-[12px] text-[#404040]">{cardTail(e)}</span>
                 </button>
               </li>
             );
           })}
           {!live.length && (
-            <li className="px-3 py-6 text-center text-[11px] text-[#80A0C0]">
+            <li className="px-3 py-6 text-center text-[12px] text-[#808060]">
               {"\u7121\u5019\u8a3a\uff08\u5df2\u5831\u5230\u672a\u770b\u5b8c\uff09"}
             </li>
           )}

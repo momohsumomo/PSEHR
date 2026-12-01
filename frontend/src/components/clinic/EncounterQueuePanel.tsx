@@ -178,6 +178,7 @@ interface Props {
   onSearchChange?: (q: string) => void;
   variant?: "sidebar" | "page";
   onOpen?: (id: string) => void;
+  onFinishedContextMenu?: (id: string) => void;
   showChrome?: boolean;
 }
 
@@ -196,6 +197,7 @@ export function EncounterQueuePanel({
   onSearchChange,
   variant = "sidebar",
   onOpen,
+  onFinishedContextMenu,
   showChrome = true,
 }: Props) {
   const isPage = variant === "page";
@@ -418,6 +420,11 @@ export function EncounterQueuePanel({
                   }}
                   onClick={() => onSelect(e.encounterId)}
                   onDoubleClick={() => enterPatient(e.encounterId)}
+                  onContextMenu={(ev) => {
+                    if (!onFinishedContextMenu || e.queueStatus !== "finished") return;
+                    ev.preventDefault();
+                    onFinishedContextMenu(e.encounterId);
+                  }}
                 >
                   {tableCols.map((col) => {
                     const isPrimary =

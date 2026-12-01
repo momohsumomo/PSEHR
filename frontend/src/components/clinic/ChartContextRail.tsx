@@ -230,7 +230,7 @@ export function ChartContextRail({
                 title="雙擊帶入"
                 onDoubleClick={() => pickDx(d)}
               >
-                <span className="w-16 shrink-0 font-mono text-[11px]">{d.short || d.icd10 || "\u2014"}</span>
+                <span className="w-24 shrink-0 break-all font-mono font-bold">{d.short || d.icd10 || "\u2014"}</span>
                 <span className="min-w-0 flex-1 font-bold">{d.text}</span>
               </button>
             </li>
@@ -261,7 +261,7 @@ export function ChartContextRail({
                     setRxQuery("");
                   }}
                 >
-                  <span className="w-16 shrink-0 font-mono text-[10px]">{d.alias || d.shortName || d.nhiCode || "\u2014"}</span>
+                  <span className="w-24 shrink-0 break-all font-mono font-bold">{d.alias || d.shortName || d.nhiCode || "\u2014"}</span>
                   <span className="min-w-0 flex-1 font-bold">{d.customName || d.name}</span>
                 </button>
               </li>
