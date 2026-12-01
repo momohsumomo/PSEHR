@@ -13,6 +13,7 @@
     "@shoelace-style/shoelace": "^2.19.1",
     "lit": "^3.2.1",
     "medblocks-ui": "^0.0.211",
+    "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0"

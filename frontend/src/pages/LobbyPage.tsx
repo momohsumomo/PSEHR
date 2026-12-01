@@ -138,6 +138,7 @@ export function LobbyPage() {
         { id: "clinic-profile", key: "B", name: "院所資料", path: "/clinic-profile", hint: "代碼、費用" },
         { id: "staff", key: "C", name: "人事資料", path: "/staff", hint: "醫師、藥師" },
         { id: "backup", key: "E", name: "備份作業", path: "/backup", hint: "把資料留一份" },
+        { id: "mediedu", key: "D", name: "Mediedu 衛教管理", path: "/mediedu-admin", hint: "審核、發佈" },
       ],
     },
   ];
@@ -162,6 +163,8 @@ export function LobbyPage() {
         { label: "\u8b80\u5361\u4e26\u5b58\u6e2c\u8a66", path: "coexist-test" },
         { label: "電子轉診", path: "/referral" },
         { label: "候診預問診", path: "/kiosk/intake" },
+        { label: "Mediedu 衛教管理", path: "/mediedu-admin" },
+        { label: "候診衛教", path: "/mediedu" },
         { label: "自助掛號", path: "/kiosk/register" },
         { label: "語音叫號", path: "/speaker" },
         { label: "IC 每日上傳", path: "/upload-manager" },
@@ -347,7 +350,7 @@ export function LobbyPage() {
             )}
           </div>
         ))}
-        <span className="ml-auto text-[12px] text-[#8EA0BA]">鍵盤 1–9、0、A、B、C、E</span>
+        <span className="ml-auto text-[12px] text-[#8EA0BA]">鍵盤 1–9、0、A、B、C、D、E</span>
         <CardDeskTools variant="dark" />
       </nav>
 

@@ -27,6 +27,9 @@ import { PatientPreVisitPage } from "@/pages/PatientPreVisitPage";
 import { IntakeKioskPage } from "@/pages/IntakeKioskPage";
 import { AnatomyPreviewPage } from "@/pages/AnatomyPreviewPage";
 import { SelfRegisterKioskPage } from "@/pages/SelfRegisterKioskPage";
+import { MedieduKioskPage } from "@/pages/MedieduKioskPage";
+import { MedieduCardPage } from "@/pages/MedieduCardPage";
+import { MedieduAdminPage } from "@/pages/MedieduAdminPage";
 import { applyHisDocumentTheme } from "@/lib/hisTheme";
 import { PrintPreviewHost } from "@/components/clinic/PrintPreviewDialog";
 import { DeskExeNotice } from "@/components/clinic/DeskExeNotice";
@@ -34,13 +37,17 @@ import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 
 function DeskNoticeGate() {
   const loc = useLocation();
-  if (loc.pathname === "/kiosk/body-preview") return null;
+  if (loc.pathname === "/kiosk/body-preview" || loc.pathname === "/mediedu" || loc.pathname.startsWith("/mediedu/")) return null;
   return <DeskExeNotice />;
 }
 
 function LeaveGuardGate() {
   const loc = useLocation();
-  const patientFacing = loc.pathname.startsWith("/kiosk/") || loc.pathname.startsWith("/previsit/");
+  const patientFacing =
+    loc.pathname.startsWith("/kiosk/") ||
+    loc.pathname.startsWith("/previsit/") ||
+    loc.pathname === "/mediedu" ||
+    loc.pathname.startsWith("/mediedu/");
   useLeaveGuard(!patientFacing);
   return null;
 }
@@ -75,6 +82,9 @@ function AppShell() {
       <Route path="/kiosk/intake" element={<IntakeKioskPage />} />
       <Route path="/kiosk/body-preview" element={<AnatomyPreviewPage />} />
       <Route path="/kiosk/register" element={<SelfRegisterKioskPage />} />
+      <Route path="/mediedu" element={<MedieduKioskPage />} />
+      <Route path="/mediedu/card/:id" element={<MedieduCardPage />} />
+      <Route path="/mediedu-admin" element={<MedieduAdminPage />} />
     </Routes>
   );
 }

@@ -32,6 +32,7 @@ from src.api.routers import (
     ic_upload,
     kiosk,
     maintenance,
+    mediedu,
     media,
     medication_request,
     nhi,
@@ -105,6 +106,7 @@ app.add_middleware(RequestContextMiddleware)
 app.include_router(auth.router)
 app.include_router(nhi.router)
 app.include_router(kiosk.router)
+app.include_router(mediedu.router)
 app.include_router(referral.router)
 app.include_router(quality_lab.router)
 app.include_router(patient.router)
@@ -137,6 +139,12 @@ def on_startup() -> None:
     anyio.to_thread.current_default_thread_limiter().total_tokens = 120
     store = get_shadow_store()
     store.initialize()
+    from src.mediedu.convert import lessons_ready
+    from src.mediedu.store import MedieduStore
+
+    mediedu_store = MedieduStore(store.db_path)
+    mediedu_store.initialize()
+    mediedu_store.seed_missing(lessons_ready())
     PackStore(store.db_path).initialize()
     from src.claims.deposit_refund import backfill_cash_days
 
