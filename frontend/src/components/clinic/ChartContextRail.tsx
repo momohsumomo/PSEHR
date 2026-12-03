@@ -35,6 +35,13 @@ const RAIL_HEAD_BG: Record<DrugRailSection, string> = {
 };
 const DX_ROW_BG = "#FFD4E5";
 
+function railPrice(d: CatalogDrug): string {
+  if (d.payMark === "\u81ea") return "\u81ea\u8cbb";
+  const price = Number(d.unitPrice);
+  if (!Number.isFinite(price) || price <= 0) return "\u2014";
+  return String(Math.round(price * 100) / 100);
+}
+
 type Props = {
   focus: ChartEditFocus;
   railMode?: ChartRailMode;
@@ -263,6 +270,7 @@ export function ChartContextRail({
                 >
                   <span className="w-24 shrink-0 break-all font-mono font-bold">{d.alias || d.shortName || d.nhiCode || "\u2014"}</span>
                   <span className="min-w-0 flex-1 font-bold">{d.customName || d.name}</span>
+                  <span className="w-16 shrink-0 text-right font-mono font-bold">{railPrice(d)}</span>
                 </button>
               </li>
             );
