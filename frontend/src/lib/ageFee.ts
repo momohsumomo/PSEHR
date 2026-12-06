@@ -67,6 +67,16 @@ export function applyAgeFees(args: {
   student: boolean | null;
   policy: AgeFeePolicy;
 }): AgeFeeQuote {
+  // Identity and age discounts are for NHI visits. A self-pay visit keeps the self-pay fee and has no copay.
+  if (args.selfPay) {
+    return {
+      regFee: money(args.baseReg),
+      copayAmt: "0",
+      copayDiscAmt: "0",
+      askStudent: false,
+      note: "",
+    };
+  }
   const p = args.policy;
   const list = args.listReg != null && args.listReg > 0 ? args.listReg : args.baseReg;
   let reg = args.baseReg;
@@ -77,7 +87,7 @@ export function applyAgeFees(args: {
   const age = args.age;
   let ageOff = 0;
 
-  if (age != null && !args.selfPay && age < p.copayFreeUnder) {
+  if (age != null && age < p.copayFreeUnder) {
     disc = Math.max(disc, copay);
     notes.push(
       `\u672a\u6eff${p.copayFreeUnder}\u6b72\uff0c\u90e8\u5206\u8ca0\u64d4 0\uff0c\u639b\u865f\u8cbb\u7167\u6536`,
@@ -109,16 +119,6 @@ export function applyAgeFees(args: {
   if (ageOff > 0) {
     const fromList = Math.max(0, list - ageOff);
     reg = Math.min(reg, fromList);
-  }
-
-  if (args.selfPay) {
-    return {
-      regFee: money(reg),
-      copayAmt: "0",
-      copayDiscAmt: "0",
-      askStudent,
-      note: notes.join("\u3000"),
-    };
   }
 
   return {
