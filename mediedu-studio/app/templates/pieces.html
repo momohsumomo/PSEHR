@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+  <h1>近期稿件</h1>
+  <div class="sheetbox">
+    <div class="list">
+      {% for item in items %}
+      <a href="/studio/{{ item.id }}">
+        <strong>{{ item.title }}</strong>
+        <span>{{ {'draft':'草稿','ready':'做好了','published':'候診播放中'}.get(item.status, item.status) }} · {{ '四格' if item.kind == 'comic' else '問答' }}</span>
+      </a>
+      {% else %}
+      <div class="pad">還沒有稿。從首頁寫一則。</div>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

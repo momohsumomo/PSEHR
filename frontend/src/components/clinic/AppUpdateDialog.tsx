@@ -50,12 +50,6 @@ function drugOutcome(drug: DrugStatus | null): string {
   return "";
 }
 
-function short(sha: string | undefined): string {
-  const text = (sha || "").trim();
-  if (!text) return "\u2014";
-  return text.slice(0, 7);
-}
-
 export function AppUpdateDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [software, setSoftware] = useState<SoftwareStatus | null>(null);
   const [drug, setDrug] = useState<DrugStatus | null>(null);
@@ -180,28 +174,32 @@ export function AppUpdateDialog({ open, onClose }: { open: boolean; onClose: () 
           </button>
         </div>
         <section className="mb-3 rounded border border-white/10 p-3">
-          <div className="text-[13px] font-medium">{"\u8edf\u9ad4"}</div>
-          <p className="mt-1 text-[12px] leading-relaxed text-[#A9B8CE]">
-            {"\u9019\u53f0 "}
-            {software?.localVersion || short(software?.localCommit)}
-            {" \u00b7 \u66f4\u65b0\u6a94 "}
-            {software?.remoteVersion || "\u9084\u6c92\u6709"}
+          <div className="text-[15px] font-medium">{"\u7a0b\u5f0f"}</div>
+          <p className="mt-2 text-[15px] leading-relaxed text-[#E7EEF8]">
+            {software == null
+              ? "\u6b63\u5728\u770b\u6709\u6c92\u6709\u65b0\u7248\u672c\u2026"
+              : software.devTree
+                ? "\u9019\u662f\u958b\u767c\u7528\u7684\u8cc7\u6599\u593e\uff0c\u4e0d\u80fd\u5f9e\u9019\u88e1\u84cb\u904e\u7a0b\u5f0f\u3002"
+                : software.updateAvailable
+                  ? `\u6709\u65b0\u7248\u672c ${software.remoteVersion || ""}\u3002\u5b89\u88dd\u53ea\u63db\u7a0b\u5f0f\uff0c\u75c5\u6b77\u7559\u5728\u539f\u4f86\u7684\u4f4d\u7f6e\u3002\u756b\u9762\u6703\u65b7\u7d04\u4e00\u5206\u9418\uff0c\u7136\u5f8c\u91cd\u65b0\u6574\u7406\u3002`
+                  : `\u76ee\u524d\u662f ${software.localVersion || "\u9019\u4e00\u7248"}\u3002\u6c92\u6709\u8f03\u65b0\u7684\u7a0b\u5f0f\u3002`}
           </p>
-          <p className="mt-1 text-[12px] leading-relaxed text-[#A9B8CE]">
-            {software?.detail || "\u8b80\u53d6\u4e2d\u2026"}
-          </p>
+          {software?.detail && !software.updateAvailable ? (
+            <p className="mt-1 text-[12px] leading-relaxed text-[#A9B8CE]">{software.detail}</p>
+          ) : null}
           <button
             type="button"
-            disabled={!software?.canApply || busy !== ""}
-            className="mt-2 rounded border border-[#E7D7A8]/60 px-3 py-1 text-[13px] disabled:opacity-40"
+            disabled={!software?.canApply || !software?.updateAvailable || busy !== ""}
+            className="mt-3 w-full rounded bg-[#3e6b62] px-3 py-2 text-[15px] text-white disabled:opacity-40"
             onClick={() => applySoftware()}
           >
-            {busy === "software" ? "\u4e0b\u8f09\u4e2d\u2026" : "\u66f4\u65b0\u8edf\u9ad4"}
+            {busy === "software" ? "\u6b63\u5728\u5b89\u88dd\u2026" : "\u5b89\u88dd\u65b0\u7248\u672c"}
           </button>
           {(software?.rollback || []).length > 0 ? (
-            <div className="mt-3 border-t border-white/10 pt-2">
-              <p className="text-[12px] leading-relaxed text-[#A9B8CE]">
-                {"\u56de\u6efe\u63db\u6210\u8f03\u65e9\u7684\u7a0b\u5f0f\u3002\u5169\u500b\u7248\u672c\u524d\u3001\u4e09\u500b\u7248\u672c\u524d\u90fd\u5728\u9019\u88e1\u3002\u75c5\u6b77\u7559\u5728\u539f\u4f86\u7684\u4f4d\u7f6e\u3002"}
+            <details className="mt-3 border-t border-white/10 pt-2">
+              <summary className="cursor-pointer text-[13px] text-[#A9B8CE]">{"\u63db\u56de\u8f03\u65e9\u7684\u7248\u672c"}</summary>
+              <p className="mt-2 text-[12px] leading-relaxed text-[#A9B8CE]">
+                {"\u75c5\u6b77\u7559\u5728\u539f\u4f86\u7684\u4f4d\u7f6e\u3002"}
               </p>
               {(software?.rollback || []).map((row) => (
                 <div key={row.version} className="mt-2 flex items-center justify-between gap-2">
@@ -224,7 +222,7 @@ export function AppUpdateDialog({ open, onClose }: { open: boolean; onClose: () 
                   )}
                 </div>
               ))}
-            </div>
+            </details>
           ) : null}
         </section>
         <section className="rounded border border-white/10 p-3">

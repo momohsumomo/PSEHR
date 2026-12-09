@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block body %}
+
+  <div class="ebm">
+    <strong>EBM Check</strong>
+    <span class="chip {{ status.ebm }}">實證醫學審查:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ebm] }}</span>
+    <span class="chip {{ status.ad }}">醫療廣告合規:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ad] }}</span>
+  </div>
+  <p class="small">這是用詞檢查。通過後才把字疊上圖。</p>
+
+  <div class="workspace">
+    <div class="sheetbox">
+      <p class="kicker">醫師草稿與模式 / Editor</p>
+      <h2>{{ item.title }}</h2>
+      {% if item.gate.lamp == 'red' %}
+      <div class="stop">這幾處不能直接做成衛教。採用改寫後才能往下排。</div>
+      {% elif item.gate.lamp == 'yellow' %}
+      <div class="warn">有說得太滿的句子。建議改完再排。</div>
+      {% else %}
+      <div class="note">沒有看到保證療效或偏方。圖卡仍會附上就醫警語。</div>
+      {% endif %}
+      {% if item.gate.hits %}
+      <ul class="hits">
+        {% for hit in item.gate.hits %}
+        <li>{{ hit.phrase }}:{{ hit.note }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <h2>改寫</h2>
+      <p>{{ item.gate.revised }}</p>
+      <form method="post" action="/studio/{{ item.id }}/adopt">
+        <button class="btn" type="submit">採用改寫並排出四格</button>
+      </form>
+    </div>
+    <div class="sheetbox">
+      <p class="kicker">生成預覽與微調</p>
+      <p class="small">按下採用，右邊才會出現四格。</p>
+      <div class="mini4">
+        <img src="/static/scene-0.svg" alt="">
+        <img src="/static/scene-1.svg" alt="">
+        <img src="/static/scene-2.svg" alt="">
+        <img src="/static/scene-3.svg" alt="">
+      </div>
+      <div class="brandbar">
+        <div class="mark"></div>
+        <div><strong>{{ clinic.name }}</strong><p>{{ clinic.phone }}</p></div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

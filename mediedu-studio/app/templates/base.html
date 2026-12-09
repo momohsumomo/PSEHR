@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mediedu</title>
+  <link rel="stylesheet" href="/static/studio.css?v=20261209">
+</head>
+<body class="app">
+  <aside class="side">
+    <a class="word" href="/studio">Mediedu</a>
+    <a class="nav {% if nav == 'home' %}on{% endif %}" href="/studio"><i></i>首頁</a>
+    <a class="nav {% if nav == 'pieces' %}on{% endif %}" href="/pieces"><i></i>近期稿件</a>
+    <a class="nav {% if nav == 'library' %}on{% endif %}" href="/library"><i></i>話術頁庫</a>
+    <a class="nav {% if nav == 'settings' %}on{% endif %}" href="/settings"><i></i>頁尾</a>
+    <a class="nav" href="/kiosk/{{ clinic.slug }}" target="_blank"><i></i>候診畫面</a>
+    <a class="nav out" href="/logout">登出</a>
+  </aside>
+  <section class="desk">
+    {% block body %}{% endblock %}
+  </section>
+</body>
+</html>

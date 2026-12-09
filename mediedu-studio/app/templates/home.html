@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>衛教</title>
+  <link rel="stylesheet" href="/static/studio.css">
+</head>
+<body>
+  <div class="panel pad login">
+    <p class="brand">MEDIEDU</p>
+    <h1>管理衛教</h1>
+    <p class="lead">只有已開放的 Google 帳號能改內容。候診畫面不用登入。</p>
+    {% if error %}<p class="stop">{{ error }}</p>{% endif %}
+    {% if google %}
+    <p style="margin-top: 14px;"><a class="btn" href="{{ login_href or '/auth/google' }}">用 Google 登入</a></p>
+    {% else %}
+    <form method="post" action="/login">
+      <label>帳號</label>
+      <input type="text" name="login" autocomplete="username" required>
+      <label>密碼</label>
+      <input type="password" name="password" autocomplete="current-password" required>
+      <p style="margin-top: 14px;"><button class="btn" type="submit">登入</button></p>
+    </form>
+    {% endif %}
+    <p class="small"><a href="/kiosk/wdd">回候診畫面</a></p>
+  </div>
+</body>
+</html>

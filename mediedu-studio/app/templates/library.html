@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+  <h1>話術頁庫</h1>
+  <p class="small">套用後進到你的稿，不會再做第二份。</p>
+  <div class="sheetbox">
+    <div class="list">
+      {% for item in templates %}
+      <form method="post" action="/studio/drafts">
+        <input type="hidden" name="template_id" value="{{ item.id }}">
+        <button type="submit">
+          <strong>{{ item.title }}</strong>
+          <span>{{ '四格' if item.kind == 'comic' else '問答' }}</span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

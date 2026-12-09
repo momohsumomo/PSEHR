@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>候診衛教</title>
+  <link rel="stylesheet" href="/static/studio.css?v=20261209">
+</head>
+<body class="kiosk">
+<div class="cover" id="cover">
+  <p class="en">Mediedu</p>
+  <h1>小挑戰</h1>
+  <p>選一個做法。答完就看說明。</p>
+  {% if items %}<button type="button" id="start">開始</button>{% else %}<p>還沒有上架的內容</p>{% endif %}
+  <p class="manage"><a href="/pieces">管理</a></p>
+</div>
+{% if items %}
+<main class="challenge" id="board" hidden>
+  <header>
+    <p class="en">Mediedu</p>
+    <h1 id="title"></h1>
+    <p id="idle"></p>
+  </header>
+  <p class="ask-label">想一想</p>
+  <h2 id="prompt"></h2>
+  <div class="choices">
+    <button type="button" id="c0"></button>
+    <button type="button" id="c1"></button>
+  </div>
+  <section id="after" hidden>
+    <p id="verdict"></p>
+    <p id="why"></p>
+    <div class="pics" id="pics"></div>
+    <div class="row">
+      <button type="button" id="again">再來一題</button>
+      <button type="button" id="home">回封面</button>
+    </div>
+  </section>
+</main>
+<script id="deck" type="application/json">{{ deck|tojson }}</script>
+<script>
+  const deck = JSON.parse(document.getElementById("deck").textContent || "[]");
+  const board = document.getElementById("board");
+  const cover = document.getElementById("cover");
+  const title = document.getElementById("title");
+  const prompt = document.getElementById("prompt");
+  const buttons = [document.getElementById("c0"), document.getElementById("c1")];
+  const after = document.getElementById("after");
+  const verdict = document.getElementById("verdict");
+  const why = document.getElementById("why");
+  const pics = document.getElementById("pics");
+  const idle = document.getElementById("idle");
+  const YES = "對，這是比較合適的做法。";
+  const NO = "這個做法比較不合適。";
+  let order = deck.map((_, i) => i);
+  let cursor = 0;
+  let remain = 45;
+  let timer = 0;
+  function mix(list) {
+    const copy = list.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const hold = copy[i];
+      copy[i] = copy[j];
+      copy[j] = hold;
+    }
+    return copy;
+  }
+  function escape(text) {
+    return String(text || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  }
+  function showIdle() {
+    idle.textContent = remain <= 15 ? remain + " 秒後回到封面" : "45 秒沒有操作會回到封面";
+  }
+  function bump() {
+    remain = 45;
+    showIdle();
+  }
+  function arm() {
+    clearInterval(timer);
+    remain = 45;
+    showIdle();
+    timer = setInterval(() => {
+      remain -= 1;
+      if (remain <= 0) {
+        clearInterval(timer);
+        cover.hidden = false;
+        board.hidden = true;
+        return;
+      }
+      showIdle();
+    }, 1000);
+  }
+  function ask() {
+    const item = deck[order[cursor]];
+    const question = (item.questions || [])[0] || { prompt: item.title, wrong: "", right: "", explain: "" };
+    title.textContent = item.title;
+    prompt.textContent = question.prompt;
+    const choices = mix([
+      { text: question.wrong, ok: false },
+      { text: question.right, ok: true }
+    ]);
+    after.hidden = true;
+    pics.innerHTML = "";
+    verdict.textContent = "";
+    why.textContent = "";
+    buttons.forEach((button, index) => {
+      const choice = choices[index];
+      button.hidden = !choice.text;
+      button.disabled = false;
+      button.className = "";
+      button.textContent = choice.text;
+      button.onclick = () => {
+        buttons.forEach((other, otherIndex) => {
+          other.disabled = true;
+          other.className = choices[otherIndex].ok ? "good" : "bad";
+        });
+        verdict.textContent = choice.ok ? YES : NO;
+        why.textContent = question.explain || "";
+        const shots = item.photos || [];
+        if (shots.length) {
+          pics.className = "fit-photos n" + Math.min(shots.length, 8);
+          pics.innerHTML = shots.map((name) => (
+            '<img src="/media/photo/' + item.id + '/' + encodeURIComponent(name) + '?v=' + encodeURIComponent(item.v || "") + '" alt="">'
+          )).join("");
+        } else {
+          pics.className = "pics";
+          pics.innerHTML = (item.panels || []).map((panel, panelIndex) => (
+            '<div class="cell"><img src="/media/panel/' + item.id + '/' + panelIndex + '?v=' + encodeURIComponent(item.v || "") + '" alt="">' +
+            '<div class="bubble ' + escape(panel.place) + '">' + escape(panel.bubble) + '</div></div>'
+          )).join("");
+        }
+        after.hidden = false;
+        after.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
+    });
+  }
+  document.getElementById("start").onclick = () => {
+    order = mix(deck.map((_, i) => i));
+    cursor = 0;
+    cover.hidden = true;
+    board.hidden = false;
+    ask();
+    arm();
+  };
+  document.getElementById("again").onclick = () => {
+    cursor = (cursor + 1) % order.length;
+    ask();
+    bump();
+  };
+  document.getElementById("home").onclick = () => {
+    clearInterval(timer);
+    cover.hidden = false;
+    board.hidden = true;
+  };
+  board.addEventListener("pointerdown", bump);
+</script>
+{% endif %}
+</body>
+</html>

@@ -40,7 +40,7 @@ function Close-HostWindows {
 
 function Stop-HostPorts {
   $ErrorActionPreference = "SilentlyContinue"
-  foreach ($p in 5000, 3010) {
+  foreach ($p in 5000, 3010, 5088) {
     $conns = @()
     try { $conns = @(Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) } catch { $conns = @() }
     foreach ($conn in $conns) {
@@ -50,6 +50,7 @@ function Stop-HostPorts {
   Get-CimInstance Win32_Process | Where-Object {
     $_.CommandLine -and (
       $_.CommandLine -match "uvicorn src\.api\.main:app" -or
+      $_.CommandLine -match "uvicorn app\.main:app" -or
       $_.CommandLine -match "wait_fhir_format\.py" -or
       $_.CommandLine -match "vite" -or
       $_.CommandLine -match "npm run dev" -or
@@ -61,7 +62,7 @@ function Stop-HostPorts {
   Close-HostWindows
   Start-Sleep -Seconds 2
   $left = @()
-  foreach ($p in 5000, 3010) {
+  foreach ($p in 5000, 3010, 5088) {
     try {
       Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
         if ($_.OwningProcess -and $_.OwningProcess -gt 4) { $left += [int]$_.OwningProcess }
@@ -105,6 +106,15 @@ function Start-Ui {
   if (Test-Listen 3010) { return }
   $fe = Join-Path $Root "frontend"
   Start-HiddenCmd $fe "set VITE_ENABLE_API=true&& set VITE_API_BASE=/api&& npm run dev -- --host 0.0.0.0 --port 3010 --strictPort" "ui.log"
+}
+
+function Start-Studio {
+  if (Test-Listen 5088) { return }
+  $dir = Join-Path $Root "mediedu-studio"
+  if (-not (Test-Path (Join-Path $dir "app\main.py"))) { Write-HostLog "studio missing"; return }
+  if (-not (Test-Path $Py)) { return }
+  $cmd = "set PYTHONPATH=$dir&& set STUDIO_LAN_ADMIN=1&& `"$Py`" -c `"import jinja2`" || `"$Py`" -m pip install -q jinja2&& `"$Py`" -m uvicorn app.main:app --host 0.0.0.0 --port 5088"
+  Start-HiddenCmd $dir $cmd "studio.log"
 }
 
 function Register-DeskHook {
@@ -218,6 +228,7 @@ function Register-HostAutostart {
 function Start-HostPair {
   if (Test-Listen 5000) { Write-HostLog "api port already up" } else { Start-Api; Write-HostLog "api launched" }
   if (Test-Listen 3010) { Write-HostLog "ui port already up" } else { Start-Ui; Write-HostLog "ui launched" }
+  if (Test-Listen 5088) { Write-HostLog "studio port already up" } else { Start-Studio; Write-HostLog "studio launched" }
   Start-PrintAgent
   Write-HostLog "print agent checked"
   Start-Beacon
@@ -239,7 +250,8 @@ function Allow-Lan {
   foreach ($rule in @(
       @{ Name = "PSEHR-3010"; Protocol = "TCP"; Port = "3010" },
       @{ Name = "PSEHR-5000"; Protocol = "TCP"; Port = "5000" },
-      @{ Name = "PSEHR-5301"; Protocol = "UDP"; Port = "5301" }
+      @{ Name = "PSEHR-5301"; Protocol = "UDP"; Port = "5301" },
+      @{ Name = "PSEHR-5088"; Protocol = "TCP"; Port = "5088" }
     )) {
     netsh advfirewall firewall show rule name="$($rule.Name)" | Out-Null
     if ($LASTEXITCODE -ne 0) {

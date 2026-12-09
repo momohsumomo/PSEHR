@@ -138,7 +138,7 @@ export function LobbyPage() {
         { id: "clinic-profile", key: "B", name: "院所資料", path: "/clinic-profile", hint: "代碼、費用" },
         { id: "staff", key: "C", name: "人事資料", path: "/staff", hint: "醫師、藥師" },
         { id: "backup", key: "E", name: "備份作業", path: "/backup", hint: "把資料留一份" },
-        { id: "mediedu", key: "D", name: "Mediedu 衛教管理", path: "/mediedu-admin", hint: "審核、發佈" },
+        { id: "mediedu", key: "D", name: "Mediedu 衛教管理", path: "/mediedu-admin", hint: "改題、上下架" },
       ],
     },
   ];

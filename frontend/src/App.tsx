@@ -27,9 +27,7 @@ import { PatientPreVisitPage } from "@/pages/PatientPreVisitPage";
 import { IntakeKioskPage } from "@/pages/IntakeKioskPage";
 import { AnatomyPreviewPage } from "@/pages/AnatomyPreviewPage";
 import { SelfRegisterKioskPage } from "@/pages/SelfRegisterKioskPage";
-import { MedieduKioskPage } from "@/pages/MedieduKioskPage";
-import { MedieduCardPage } from "@/pages/MedieduCardPage";
-import { MedieduAdminPage } from "@/pages/MedieduAdminPage";
+import { MedieduStudioFrame } from "@/pages/MedieduStudioFrame";
 import { applyHisDocumentTheme } from "@/lib/hisTheme";
 import { PrintPreviewHost } from "@/components/clinic/PrintPreviewDialog";
 import { DeskExeNotice } from "@/components/clinic/DeskExeNotice";
@@ -82,9 +80,8 @@ function AppShell() {
       <Route path="/kiosk/intake" element={<IntakeKioskPage />} />
       <Route path="/kiosk/body-preview" element={<AnatomyPreviewPage />} />
       <Route path="/kiosk/register" element={<SelfRegisterKioskPage />} />
-      <Route path="/mediedu" element={<MedieduKioskPage />} />
-      <Route path="/mediedu/card/:id" element={<MedieduCardPage />} />
-      <Route path="/mediedu-admin" element={<MedieduAdminPage />} />
+      <Route path="/mediedu" element={<MedieduStudioFrame path="/kiosk/wdd" bare />} />
+      <Route path="/mediedu-admin" element={<MedieduStudioFrame path="/pieces" />} />
     </Routes>
   );
 }

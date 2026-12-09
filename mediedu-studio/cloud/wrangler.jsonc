@@ -1,0 +1,13 @@
+{
+  "name": "mediedu",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-05",
+  "account_id": "ad7aed772095bfd5f9bc483e4097a922",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "mediedu.eskincrux.com", "custom_domain": true }
+  ],
+  "vars": {
+    "ORIGIN": "https://mediedu-292406614452.asia-east1.run.app"
+  }
+}

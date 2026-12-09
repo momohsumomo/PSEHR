@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+  <h1>頁尾</h1>
+  <p class="lead">頁尾會出現在每張衛教下面。</p>
+  <div class="split">
+    <form class="panel pad" method="post" action="/settings" enctype="multipart/form-data">
+      <label>診所名稱</label>
+      <input type="text" name="name" value="{{ clinic.name }}" required>
+      <label>地址</label>
+      <input type="text" name="address" value="{{ clinic.address }}">
+      <label>電話</label>
+      <input type="text" name="phone" value="{{ clinic.phone }}">
+      <label>預約 LINE</label>
+      <input type="text" name="line_id" value="{{ clinic.line_id }}">
+      <label>漫畫角色，給無字插畫用</label>
+      <textarea name="character_prompt">{{ clinic.character_prompt }}</textarea>
+      <label>語氣樣本，只在你自己填了文字金鑰時才會送出</label>
+      <textarea name="tone_notes" placeholder="貼 2 到 3 篇你過去的短文。沒有金鑰就只存著，不會外送。">{{ clinic.tone_notes }}</textarea>
+      <label>Logo，PNG 或 SVG</label>
+      <input type="file" name="logo" accept="image/png,image/svg+xml">
+      <label>新密碼，留空就不動。</label>
+      <input type="password" name="password" autocomplete="new-password">
+      <p><button class="btn" type="submit">儲存</button></p>
+      <p class="small">候診網址 /kiosk/{{ clinic.slug }}</p>
+    </form>
+    
+  </div>
+{% endblock %}
