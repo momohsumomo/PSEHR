@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>候診衛教</title>
-  <link rel="stylesheet" href="/static/studio.css?v=20261209">
+  <link rel="stylesheet" href="/static/studio.css?v=20261210">
 </head>
 <body class="kiosk">
 <div class="cover" id="cover">
@@ -125,11 +125,8 @@
             '<img src="/media/photo/' + item.id + '/' + encodeURIComponent(name) + '?v=' + encodeURIComponent(item.v || "") + '" alt="">'
           )).join("");
         } else {
-          pics.className = "pics";
-          pics.innerHTML = (item.panels || []).map((panel, panelIndex) => (
-            '<div class="cell"><img src="/media/panel/' + item.id + '/' + panelIndex + '?v=' + encodeURIComponent(item.v || "") + '" alt="">' +
-            '<div class="bubble ' + escape(panel.place) + '">' + escape(panel.bubble) + '</div></div>'
-          )).join("");
+          pics.className = "";
+          pics.innerHTML = "";
         }
         after.hidden = false;
         after.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -155,6 +152,21 @@
     board.hidden = true;
   };
   board.addEventListener("pointerdown", bump);
+
+  document.addEventListener("click", (event) => {
+    const open = document.querySelector(".zoom");
+    if (open) { open.remove(); bump(); return; }
+    const img = event.target.closest && event.target.closest(".fit-photos img");
+    if (!img) return;
+    const layer = document.createElement("div");
+    layer.className = "zoom";
+    const big = document.createElement("img");
+    big.src = img.src;
+    big.alt = "";
+    layer.appendChild(big);
+    document.body.appendChild(layer);
+    bump();
+  });
 </script>
 {% endif %}
 </body>

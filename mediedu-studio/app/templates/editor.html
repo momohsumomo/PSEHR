@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% block body %}
-{% if item.script.photos %}
-  {% set q = item.script.questions[0] %}
-  {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
-  <div class="workspace">
-    <div>
+{% set q = (item.script.questions or [{"prompt":"","wrong":"","right":"","explain":""}])[0] %}
+{% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+<div class="workspace">
+  <div>
     <form class="sheetbox" method="post" action="/studio/{{ item.id }}/text">
       <p class="kicker">這一則</p>
       <label>標題</label>
@@ -12,13 +11,17 @@
       <label>題目</label>
       <textarea name="prompt" rows="3" required>{{ q.prompt }}</textarea>
       <label>比較不合適的做法</label>
-      <input name="wrong" required value="{{ q.wrong }}">
+      <input name="wrong" maxlength="42" required value="{{ q.wrong }}">
       <label>比較合適的做法</label>
-      <input name="right" required value="{{ q.right }}">
+      <input name="right" maxlength="42" required value="{{ q.right }}">
       <label>答完要說的話</label>
       <textarea name="explain" rows="5">{{ q.explain }}</textarea>
       <p style="margin-top:14px;"><button class="btn" type="submit">存好</button></p>
     </form>
+    <form method="post" action="/studio/{{ item.id }}/polish">
+      <button class="btn quiet" type="submit">把說明改得更口語</button>
+    </form>
+    <p class="small">這一步才用金鑰。到頁尾匯入，存在這台主機。沒有金鑰時，存好只做用詞檢查，文章留在這台。</p>
     <form method="post" action="/studio/{{ item.id }}/publish">
       {% if item.status == 'published' %}
       <button class="btn quiet" formaction="/studio/{{ item.id }}/unpublish" type="submit">從候診拿下</button>
@@ -27,97 +30,39 @@
       {% endif %}
       <a class="btn quiet" href="/kiosk/{{ clinic.slug }}" target="_blank">看候診畫面</a>
     </form>
-    </div>
-    <div class="sheetbox">
-      <p class="kicker">照片會縮在這個框裡</p>
-      <div class="preview-fit">
-        <div class="fit-photos n{{ [item.script.photos|length, 8]|min }}">
-          {% for name in item.script.photos %}
-          <img src="/media/photo/{{ item.id }}/{{ name }}?v={{ item.updated_at }}" alt="">
-          {% endfor %}
-        </div>
+  </div>
+  <div class="sheetbox">
+    <p class="kicker">照片</p>
+    <p class="small">點一下放大，再點一下關掉。候診畫面最多放前面 8 張。</p>
+    {% for name in item.script.photos or [] %}
+    <div class="shot">
+      <img class="can-zoom" src="/media/photo/{{ item.id }}/{{ name }}?v={{ item.updated_at }}" alt="">
+      <div class="ops">
+        <form method="post" action="/studio/{{ item.id }}/photos">
+          <input type="hidden" name="op" value="up">
+          <input type="hidden" name="name" value="{{ name }}">
+          <button class="btn quiet" type="submit">往前</button>
+        </form>
+        <form method="post" action="/studio/{{ item.id }}/photos">
+          <input type="hidden" name="op" value="down">
+          <input type="hidden" name="name" value="{{ name }}">
+          <button class="btn quiet" type="submit">往後</button>
+        </form>
+        <form method="post" action="/studio/{{ item.id }}/photos">
+          <input type="hidden" name="op" value="remove">
+          <input type="hidden" name="name" value="{{ name }}">
+          <button class="btn quiet" type="submit">拿掉</button>
+        </form>
       </div>
     </div>
+    {% else %}
+    <p class="small">這則還沒有照片。答完會顯示文字。</p>
+    {% endfor %}
+    <form method="post" action="/studio/{{ item.id }}/photos" enctype="multipart/form-data">
+      <input type="hidden" name="op" value="add">
+      <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+      <p style="margin-top:10px;"><button class="btn" type="submit">加上照片</button></p>
+    </form>
   </div>
-{% else %}
-
-  <div class="ebm">
-    <strong>EBM Check</strong>
-    <span class="chip {{ status.ebm }}">實證醫學審查:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ebm] }}</span>
-    <span class="chip {{ status.ad }}">醫療廣告合規:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ad] }}</span>
-  </div>
-  <p class="small">這是用詞檢查。通過後才把字疊上圖。</p>
-
-  {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
-  <div class="workspace">
-    <div class="sheetbox">
-      <p class="kicker">醫師草稿與模式 / Editor</p>
-      <h2>{{ item.title }}</h2>
-      <p>{{ item.source_text }}</p>
-      <p class="kicker">輸出模式</p>
-      <div class="modes">
-        <a class="{% if view != 'quiz' %}on{% endif %}" href="/studio/{{ item.id }}?view=comic">四格漫畫</a>
-        <a class="{% if view == 'quiz' %}on{% endif %}" href="/studio/{{ item.id }}?view=quiz">互動問答／迷思測驗</a>
-      </div>
-      <p class="kicker">模式</p>
-      <form id="tune" method="post" action="/studio/{{ item.id }}/panels">
-        <input type="hidden" name="font" id="font-field" value="{{ item.script.font or 'm' }}">
-        {% for panel in item.script.panels %}
-        <div class="line4">
-          <span class="num">{{ loop.index }}</span>
-          <input type="text" name="bubble_{{ loop.index0 }}" maxlength="25" value="{{ panel.bubble }}">
-          <select name="place_{{ loop.index0 }}" aria-label="氣泡位置">
-            {% for place, name in places %}
-            <option value="{{ place }}" {% if panel.place == place %}selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-          </select>
-          <button class="btn quiet" type="submit" form="redraw-{{ loop.index0 }}">單格重畫</button>
-        </div>
-        {% endfor %}
-        <p style="margin-top:14px;"><button class="btn" type="submit">存好文字</button></p>
-      </form>
-      {% for panel in item.script.panels %}
-      <form id="redraw-{{ loop.index0 }}" method="post" action="/studio/{{ item.id }}/redraw/{{ loop.index0 }}"></form>
-      {% endfor %}
-      <form method="post" action="/studio/{{ item.id }}/publish">
-        {% if item.status == 'published' %}
-        <button class="btn quiet" formaction="/studio/{{ item.id }}/unpublish" type="submit">從候診拿下</button>
-        {% else %}
-        <button class="btn blue" type="submit">放到候診室</button>
-        {% endif %}
-      </form>
-    </div>
-    <div class="sheetbox">
-      <p class="kicker">生成預覽與微調 / Live Preview &amp; Adjust</p>
-      <div class="preview-wrap">
-        <div class="live">
-          <iframe id="live" title="preview" src="/card/{{ item.id }}?side={{ 'question' if view == 'quiz' else 'comic' }}&font={{ item.script.font or 'm' }}&v={{ item.updated_at }}"></iframe>
-        </div>
-        <div>
-          <p class="kicker">微調工具</p>
-          <label>字體大小</label>
-          <select id="font" form="tune">
-            <option value="s" {% if item.script.font == 's' %}selected{% endif %}>小</option>
-            <option value="m" {% if item.script.font != 's' and item.script.font != 'l' %}selected{% endif %}>中</option>
-            <option value="l" {% if item.script.font == 'l' %}selected{% endif %}>大</option>
-          </select>
-          <p class="small">氣泡位置在左邊每一格</p>
-          <p class="small">品牌頁尾</p>
-          <p class="small">品牌頁尾在圖的最底下。</p>
-        </div>
-      </div>
-    </div>
-  </div>
-  <script>
-    const font = document.getElementById("font");
-    const field = document.getElementById("font-field");
-    const frame = document.getElementById("live");
-    font.addEventListener("change", () => {
-      field.value = font.value;
-      const url = new URL(frame.src, window.location.origin);
-      url.searchParams.set("font", font.value);
-      frame.src = url.toString();
-    });
-  </script>
-{% endif %}
+</div>
 {% endblock %}

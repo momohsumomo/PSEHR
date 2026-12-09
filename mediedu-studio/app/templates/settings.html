@@ -2,6 +2,7 @@
 {% block body %}
   <h1>頁尾</h1>
   <p class="lead">頁尾會出現在每張衛教下面。</p>
+  {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
   <div class="split">
     <form class="panel pad" method="post" action="/settings" enctype="multipart/form-data">
       <label>診所名稱</label>
@@ -14,7 +15,7 @@
       <input type="text" name="line_id" value="{{ clinic.line_id }}">
       <label>漫畫角色，給無字插畫用</label>
       <textarea name="character_prompt">{{ clinic.character_prompt }}</textarea>
-      <label>語氣樣本，只在你自己填了文字金鑰時才會送出</label>
+      <label>語氣樣本，有金鑰時才會一起送出</label>
       <textarea name="tone_notes" placeholder="貼 2 到 3 篇你過去的短文。沒有金鑰就只存著，不會外送。">{{ clinic.tone_notes }}</textarea>
       <label>Logo，PNG 或 SVG</label>
       <input type="file" name="logo" accept="image/png,image/svg+xml">
@@ -23,6 +24,19 @@
       <p><button class="btn" type="submit">儲存</button></p>
       <p class="small">候診網址 /kiosk/{{ clinic.slug }}</p>
     </form>
-    
+    {% if local_import %}
+    <form class="panel pad" method="post" action="/settings/key" enctype="multipart/form-data">
+      <label>匯入金鑰</label>
+      <p class="small">這是診所這台主機才有的。貼上金鑰，或上傳 JSON，例如 {"OPENAI_API_KEY":"..."}。程式會在這台寫成設定檔，網頁之後只顯示有沒有，不再顯示內容。公開網站沒有這個匯入。</p>
+      {% if has_key %}<p class="small">這台已經有金鑰。再匯入會換掉。</p>{% else %}<p class="small">還沒有。沒有的時候，存好只做用詞檢查，文章留在這台。</p>{% endif %}
+      <input type="password" name="openai_key" autocomplete="off">
+      <label>或上傳 JSON</label>
+      <input type="file" name="key_file" accept="application/json,.json">
+      <label><input type="checkbox" name="clear_key"> 拿掉已存的金鑰</label>
+      <p><button class="btn" type="submit">匯入</button></p>
+    </form>
+    {% else %}
+    <p class="small">這個網站不收金鑰。用詞檢查在這台完成，文章不會送出去。</p>
+    {% endif %}
   </div>
 {% endblock %}

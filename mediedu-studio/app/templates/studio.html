@@ -1,45 +1,22 @@
 {% extends "base.html" %}
 {% block body %}
-
-  <div class="ebm">
-    <strong>EBM Check</strong>
-    <span class="chip {{ status.ebm }}">實證醫學審查:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ebm] }}</span>
-    <span class="chip {{ status.ad }}">醫療廣告合規:{{ {'ok':'通過','bad':'要改','wait':'尚未檢查'}[status.ad] }}</span>
-  </div>
-  <p class="small">這是用詞檢查。通過後才把字疊上圖。</p>
-
+  <h1>新增衛教</h1>
+  <p class="lead">寫一題就好。病人先選一個做法，答完才看說明。有照片就直接上傳，沒有照片就只顯示文字。</p>
   {% if error %}<p class="stop">{{ error }}</p>{% endif %}
-  <div class="workspace">
-    <form class="sheetbox" method="post" action="/studio/drafts">
-      <p class="kicker">醫師草稿與模式 / Editor</p>
-      <label>標題</label>
-      <input type="text" name="title" maxlength="42" required>
-      <label>草稿</label>
-      <textarea name="source_text" required placeholder="用口語寫想教的做法。"></textarea>
-      <input type="hidden" name="audience" value="候診病人">
-      <p class="kicker">輸出模式</p>
-      <div class="modes">
-        <label><input type="radio" name="kind" value="comic" checked> 四格漫畫</label>
-        <label><input type="radio" name="kind" value="quiz"> 互動問答／迷思測驗</label>
-      </div>
-      <p style="margin-top:16px;"><button class="btn" type="submit">檢查並排進預覽</button></p>
-    </form>
-    <div class="sheetbox">
-      <p class="kicker">生成預覽與微調 / Live Preview</p>
-      <div class="mini4">
-        <img src="/static/scene-0.svg" alt="">
-        <img src="/static/scene-1.svg" alt="">
-        <img src="/static/scene-2.svg" alt="">
-        <img src="/static/scene-3.svg" alt="">
-      </div>
-      <div class="brandbar">
-        <div class="mark"></div>
-        <div>
-          <strong>{{ clinic.name }}</strong>
-          <p>{{ clinic.address }} {% if clinic.phone %}· {{ clinic.phone }}{% endif %}</p>
-        </div>
-      </div>
-      <p class="small">品牌頁尾 · 品牌頁尾在圖的最底下。</p>
-    </div>
-  </div>
+  <form class="sheetbox" method="post" action="/studio/drafts" enctype="multipart/form-data">
+    <label>標題</label>
+    <input type="text" name="title" maxlength="42" required>
+    <label>題目</label>
+    <textarea name="prompt" rows="3" required placeholder="要病人想的那一句。"></textarea>
+    <label>比較不合適的做法</label>
+    <input type="text" name="wrong" maxlength="42" required>
+    <label>比較合適的做法</label>
+    <input type="text" name="right" maxlength="42" required>
+    <label>答完要說的話</label>
+    <textarea name="explain" rows="5" placeholder="答完以後出現的說明。"></textarea>
+    <label>照片，有就直接用</label>
+    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+    <p class="small">用詞在這台電腦檢查，不會把文章送出去。要模型改口語，到頁尾匯入金鑰。金鑰存在這台主機，網頁不再顯示。</p>
+    <p style="margin-top:16px;"><button class="btn" type="submit">建立</button></p>
+  </form>
 {% endblock %}

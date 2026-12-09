@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import access_auth, art, db, google_auth
 from app.gate import review
-from app.llm import polish
+from app.llm import api_key, clear_key, key_from_json, polish, save_key
 from app.render_png import shoot
 from app.script import build_script
 
@@ -143,6 +143,14 @@ def _external_origin(request: Request) -> str:
 
 def _google_login() -> bool:
     return google_auth.enabled() or access_auth.enabled()
+
+
+def _local_key_import() -> bool:
+    if access_auth.enabled() or google_auth.enabled():
+        return False
+    if os.getenv("PUBLIC_BASE_URL", "").strip().lower().startswith("https://"):
+        return False
+    return True
 
 
 def _login_href() -> str:
@@ -298,59 +306,103 @@ def pieces(request: Request):
 
 @app.get("/library")
 def library(request: Request):
-    clinic = current(request)
-    if clinic is None:
-        return RedirectResponse("/", status_code=303)
-    return render(request, "library.html", clinic=clinic, templates=db.list_templates(), nav="library")
+    return RedirectResponse("/pieces", status_code=303)
+
+
+
+def _soften(text: str, limit: int) -> tuple[str, bool]:
+    raw = (text or "").strip()
+    result = review(raw)
+    changed = bool(result["hits"]) and result["revised"] != raw
+    return (result["revised"] or raw).strip()[:limit], changed
+
+
+def _image_suffix(data: bytes) -> str:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if len(data) > 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp"
+    return ""
+
+
+async def _take_photos(content_id: int, uploads, photos: list[str]) -> str:
+    folder = ROOT / "data" / "photos" / str(content_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    used = {int(name[:2]) for name in photos if _PHOTO.fullmatch(name)}
+    skipped = False
+    capped = False
+    for upload in uploads or []:
+        if len(photos) >= 8:
+            capped = True
+            break
+        if not getattr(upload, "filename", ""):
+            continue
+        data = await upload.read()
+        suffix = _image_suffix(data)
+        if not suffix or len(data) > 8_000_000:
+            skipped = True
+            continue
+        number = next(i for i in range(1, 99) if i not in used)
+        name = f"{number:02d}.{suffix}"
+        (folder / name).write_bytes(data)
+        photos.append(name)
+        used.add(number)
+    if capped:
+        return "最多 8 張"
+    if skipped:
+        return "這張不是可用的照片"
+    return ""
 
 
 @app.post("/studio/drafts")
 async def create_draft(request: Request):
     clinic = current(request)
     form = await request.form()
-    template_id = str(form.get("template_id") or "")
-    if template_id.isdigit():
-        existing = db.find_by_template(clinic["id"], int(template_id))
-        if existing:
-            return RedirectResponse(f"/studio/{existing['id']}", status_code=303)
-        template = db.get_template(int(template_id))
-        if template is None:
-            raise HTTPException(status_code=404, detail="找不到範本")
-        title = template["title"]
-        audience = template["audience"]
-        kind = template["kind"]
-        source = template["body"]
-        master_id = template["id"]
-    else:
-        title = str(form.get("title") or "").strip()[:42]
-        source = str(form.get("source_text") or "").strip()
-        audience = str(form.get("audience") or "候診病人").strip()[:24]
-        kind = "quiz" if form.get("kind") == "quiz" else "comic"
-        master_id = None
-        if len(title) < 2 or len(source) < 8:
-            return RedirectResponse("/studio?error=" + quote("標題和草稿再寫清楚一點"), status_code=303)
-    gate = review(source)
+    title, title_changed = _soften(str(form.get("title") or ""), 42)
+    prompt, prompt_changed = _soften(str(form.get("prompt") or ""), 80)
+    wrong, wrong_changed = _soften(str(form.get("wrong") or ""), 42)
+    right, right_changed = _soften(str(form.get("right") or ""), 42)
+    explain, explain_changed = _soften(str(form.get("explain") or ""), 600)
+    if len(title) < 2 or len(prompt) < 2 or len(wrong) < 1 or len(right) < 1:
+        return RedirectResponse("/studio?error=" + quote("題目和兩個做法都要寫"), status_code=303)
+    gate = review("\n".join([title, prompt, wrong, right, explain]))
     item = db.create_content(
         clinic["id"],
         {
-            "master_template_id": master_id,
             "title": title,
-            "audience": audience,
-            "kind": kind,
-            "source_text": source,
-            "revised_text": gate["revised"],
+            "audience": "候診病人",
+            "kind": "quiz",
+            "source_text": explain,
+            "revised_text": explain,
             "gate": gate,
         },
     )
-    return RedirectResponse(f"/studio/{item['id']}", status_code=303)
+    script = {
+        "kind": "quiz",
+        "font": "m",
+        "photos": [],
+        "panels": [],
+        "questions": [{"prompt": prompt, "wrong": wrong, "right": right, "explain": explain}],
+    }
+    photo_note = await _take_photos(item["id"], form.getlist("photos"), script["photos"])
+    db.save_content(item["id"], {"kind": "quiz", "source_text": explain, "revised_text": explain, "script": script, "status": "ready"})
+    bits = []
+    if any((title_changed, prompt_changed, wrong_changed, right_changed, explain_changed)):
+        bits.append("有幾個不能寫的詞，已改成較穩的說法。")
+    if photo_note:
+        bits.append(photo_note)
+    url = f"/studio/{item['id']}"
+    if bits:
+        url += "?notice=" + quote(" ".join(bits))
+    return RedirectResponse(url, status_code=303)
 
 
 @app.get("/studio/{content_id}")
 def open_item(request: Request, content_id: int, view: str = "", notice: str = ""):
     clinic, item = owned(request, content_id)
     status = split_status(item.get("gate"))
-    if not item["script"].get("panels"):
-        return render(request, "gate.html", clinic=clinic, item=item, lamp=LAMPS.get(item["gate"].get("lamp"), ""), nav="home", status=status)
     return render(
         request,
         "editor.html",
@@ -362,6 +414,7 @@ def open_item(request: Request, content_id: int, view: str = "", notice: str = "
         notice=notice,
         nav="home",
         status=status,
+        has_key=bool(api_key()),
     )
 
 
@@ -385,14 +438,66 @@ async def save_text(request: Request, content_id: int):
     form = await request.form()
     script = item["script"]
     question = (script.get("questions") or [{}])[0]
-    question["prompt"] = str(form.get("prompt") or question.get("prompt") or "").strip()[:80]
-    question["wrong"] = str(form.get("wrong") or question.get("wrong") or "").strip()[:42]
-    question["right"] = str(form.get("right") or question.get("right") or "").strip()[:42]
-    question["explain"] = str(form.get("explain") or question.get("explain") or "").strip()[:600]
+    prompt, prompt_changed = _soften(str(form.get("prompt") or question.get("prompt") or ""), 80)
+    wrong, wrong_changed = _soften(str(form.get("wrong") or question.get("wrong") or ""), 42)
+    right, right_changed = _soften(str(form.get("right") or question.get("right") or ""), 42)
+    explain, explain_changed = _soften(str(form.get("explain") or question.get("explain") or ""), 600)
+    title, title_changed = _soften(str(form.get("title") or item["title"]), 42)
+    question["prompt"] = prompt
+    question["wrong"] = wrong
+    question["right"] = right
+    question["explain"] = explain
     script["questions"] = [question] + (script.get("questions") or [{}])[1:]
-    title = str(form.get("title") or item["title"]).strip()[:42]
-    db.save_content(item["id"], {"title": title, "source_text": question["explain"], "revised_text": question["explain"], "script": script})
-    return RedirectResponse(f"/studio/{item['id']}?notice=" + quote("已存好"), status_code=303)
+    script["kind"] = "quiz"
+    db.save_content(item["id"], {"title": title, "kind": "quiz", "source_text": explain, "revised_text": explain, "script": script})
+    notice = "有幾個不能寫的詞，已改成較穩的說法。" if any((title_changed, prompt_changed, wrong_changed, right_changed, explain_changed)) else "已存好"
+    return RedirectResponse(f"/studio/{item['id']}?notice=" + quote(notice), status_code=303)
+
+
+
+@app.post("/studio/{content_id}/photos")
+async def edit_photos(request: Request, content_id: int):
+    _clinic, item = owned(request, content_id)
+    form = await request.form()
+    script = item["script"]
+    photos = list(script.get("photos") or [])
+    op = str(form.get("op") or "add")
+    name = str(form.get("name") or "")
+    note = "照片已更新"
+    if op == "add":
+        extra = await _take_photos(content_id, form.getlist("photos"), photos)
+        if extra:
+            note = extra
+    elif name in photos and _PHOTO.fullmatch(name):
+        index = photos.index(name)
+        if op == "up" and index > 0:
+            photos[index - 1], photos[index] = photos[index], photos[index - 1]
+        elif op == "down" and index + 1 < len(photos):
+            photos[index + 1], photos[index] = photos[index], photos[index + 1]
+        elif op == "remove":
+            photos.pop(index)
+            target = ROOT / "data" / "photos" / str(content_id) / name
+            target.unlink(missing_ok=True)
+    script["photos"] = photos
+    script["kind"] = "quiz"
+    db.save_content(item["id"], {"script": script, "kind": "quiz"})
+    return RedirectResponse(f"/studio/{item['id']}?notice=" + quote(note), status_code=303)
+
+
+@app.post("/studio/{content_id}/polish")
+def polish_explain(request: Request, content_id: int):
+    clinic, item = owned(request, content_id)
+    if not api_key():
+        return RedirectResponse(f"/studio/{item['id']}?notice=" + quote("這台主機還沒有設定模型金鑰"), status_code=303)
+    script = item["script"]
+    question = (script.get("questions") or [{}])[0]
+    revised = polish(question.get("explain") or "", clinic.get("tone_notes") or "")
+    if not revised or revised == (question.get("explain") or ""):
+        return RedirectResponse(f"/studio/{item['id']}?notice=" + quote("沒有改動。請確認主機上的金鑰。"), status_code=303)
+    question["explain"] = revised[:600]
+    script["questions"] = [question] + (script.get("questions") or [{}])[1:]
+    db.save_content(item["id"], {"script": script, "source_text": question["explain"], "revised_text": question["explain"]})
+    return RedirectResponse(f"/studio/{item['id']}?notice=" + quote("說明已改得更口語"), status_code=303)
 
 
 @app.post("/studio/{content_id}/panels")
@@ -500,7 +605,42 @@ def kiosk(request: Request, slug: str):
 @app.get("/settings")
 def settings(request: Request):
     clinic = current(request)
-    return render(request, "settings.html", clinic=clinic, published=db.count_published(clinic["id"]), nav="settings")
+    return render(
+        request,
+        "settings.html",
+        clinic=clinic,
+        published=db.count_published(clinic["id"]),
+        nav="settings",
+        has_key=bool(api_key()),
+        local_import=_local_key_import(),
+        notice=request.query_params.get("notice") or "",
+    )
+
+
+@app.post("/settings/key")
+async def import_key(request: Request):
+    current(request)
+    if not _local_key_import():
+        return RedirectResponse("/settings?notice=" + quote("這個網站不收金鑰"), status_code=303)
+    form = await request.form()
+    if form.get("clear_key"):
+        clear_key()
+        return RedirectResponse("/settings?notice=" + quote("已拿掉金鑰"), status_code=303)
+    raw = ""
+    upload = form.get("key_file")
+    if upload is not None and getattr(upload, "filename", ""):
+        data = await upload.read()
+        try:
+            raw = key_from_json(data)
+        except ValueError:
+            return RedirectResponse("/settings?notice=" + quote("這個 JSON 沒有金鑰"), status_code=303)
+    else:
+        raw = str(form.get("openai_key") or "")
+    if not raw.strip():
+        return RedirectResponse("/settings?notice=" + quote("貼上金鑰，或上傳 JSON"), status_code=303)
+    if not save_key(raw):
+        return RedirectResponse("/settings?notice=" + quote("金鑰格式不對"), status_code=303)
+    return RedirectResponse("/settings?notice=" + quote("金鑰已存在這台主機"), status_code=303)
 
 
 @app.post("/settings")
