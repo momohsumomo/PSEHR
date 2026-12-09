@@ -112,9 +112,20 @@ function Start-Studio {
   if (Test-Listen 5088) { return }
   $dir = Join-Path $Root "mediedu-studio"
   if (-not (Test-Path (Join-Path $dir "app\main.py"))) { Write-HostLog "studio missing"; return }
-  if (-not (Test-Path $Py)) { return }
-  $cmd = "set PYTHONPATH=$dir&& set STUDIO_LAN_ADMIN=1&& `"$Py`" -c `"import jinja2`" || `"$Py`" -m pip install -q jinja2&& `"$Py`" -m uvicorn app.main:app --host 0.0.0.0 --port 5088"
-  Start-HiddenCmd $dir $cmd "studio.log"
+  if (-not (Test-Path $Py)) { Write-HostLog "studio python missing"; return }
+  $logFile = Join-Path $Log "studio.log"
+  $bat = Join-Path $Log "studio.log.cmd"
+  @(
+    "@echo off",
+    "cd /d `"$dir`"",
+    "set PYTHONPATH=$dir",
+    "set STUDIO_LAN_ADMIN=1",
+    "set STUDIO_PUBLIC_PREFIX=/mediedu-svc",
+    "`"$Py`" -c `"import jinja2`" 1>nul 2>nul",
+    "if errorlevel 1 `"$Py`" -m pip install -q jinja2",
+    "`"$Py`" -m uvicorn app.main:app --host 127.0.0.1 --port 5088 1>> `"$logFile`" 2>&1"
+  ) | Set-Content -Path $bat -Encoding ASCII
+  Start-Process -FilePath $bat -WorkingDirectory $dir -WindowStyle Hidden | Out-Null
 }
 
 function Register-DeskHook {
@@ -228,7 +239,15 @@ function Register-HostAutostart {
 function Start-HostPair {
   if (Test-Listen 5000) { Write-HostLog "api port already up" } else { Start-Api; Write-HostLog "api launched" }
   if (Test-Listen 3010) { Write-HostLog "ui port already up" } else { Start-Ui; Write-HostLog "ui launched" }
-  if (Test-Listen 5088) { Write-HostLog "studio port already up" } else { Start-Studio; Write-HostLog "studio launched" }
+  if (Test-Listen 5088) { Write-HostLog "studio port already up" } else {
+    Start-Studio
+    $studioUp = $false
+    for ($i = 0; $i -lt 20; $i++) {
+      if (Test-Listen 5088) { $studioUp = $true; break }
+      Start-Sleep -Seconds 1
+    }
+    if ($studioUp) { Write-HostLog "studio launched" } else { Write-HostLog "studio not listening" }
+  }
   Start-PrintAgent
   Write-HostLog "print agent checked"
   Start-Beacon

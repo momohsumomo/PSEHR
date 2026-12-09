@@ -20,6 +20,10 @@ export default defineConfig({
         xfwd: true,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
+      "/mediedu-svc": {
+        target: "http://127.0.0.1:5088",
+        rewrite: (path) => path.replace(/^\/mediedu-svc/, "") || "/",
+      },
     },
   },
 });

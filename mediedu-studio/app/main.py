@@ -102,6 +102,35 @@ async def require_login(request: Request, call_next):
     return RedirectResponse("/login", status_code=303)
 
 
+_PUBLIC_PREFIX = os.getenv("STUDIO_PUBLIC_PREFIX", "").strip().rstrip("/")
+
+
+def _with_prefix(text: str) -> str:
+    if not _PUBLIC_PREFIX:
+        return text
+    return (
+        text.replace('="/', '="' + _PUBLIC_PREFIX + "/")
+        .replace("'/media/", "'" + _PUBLIC_PREFIX + "/media/")
+        .replace("'/pieces'", "'" + _PUBLIC_PREFIX + "/pieces'")
+    )
+
+
+@app.middleware("http")
+async def public_prefix(request: Request, call_next):
+    response = await call_next(request)
+    if not _PUBLIC_PREFIX:
+        return response
+    location = response.headers.get("location")
+    if location and location.startswith("/") and not location.startswith(_PUBLIC_PREFIX + "/"):
+        response.headers["location"] = _PUBLIC_PREFIX + location
+    media = response.media_type or response.headers.get("content-type") or ""
+    if "html" not in media:
+        return response
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    headers = {key: value for key, value in response.headers.items() if key.lower() != "content-length"}
+    return HTMLResponse(_with_prefix(body.decode("utf-8")), status_code=response.status_code, headers=headers)
+
+
 def _external_origin(request: Request) -> str:
     host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
     if host:
