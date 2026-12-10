@@ -655,7 +655,9 @@ export function useClinicWorkspace(options?: {
   const refreshWorkspace = useCallback(async (encounterId?: string) => {
     const eid = encounterId ?? selectedEncounterRef.current;
     if (!eid) return;
+    const gen = ++wsGen.current;
     const ws = await fetchWorkspace(eid, { historyLimit: 0 });
+    if (gen !== wsGen.current) return;
     if (selectedEncounterRef.current !== eid) return;
     const mapped = mapWorkspace(ws);
     setWorkspaceFor(eid);
@@ -854,7 +856,11 @@ export function useClinicWorkspace(options?: {
         referralDate: form.referralDate,
       });
       rememberRegisteredPick(enc.encounterId);
-      await refreshQueue(encDate);
+      // The visit is already stored. A hung queue reload must not keep the save button locked.
+      await Promise.race([
+        refreshQueue(encDate),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
+      ]);
       setSelectedEncounterId(enc.encounterId);
       return enc;
     },

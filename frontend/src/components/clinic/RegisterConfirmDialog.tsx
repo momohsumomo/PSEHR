@@ -735,7 +735,7 @@ export function RegisterConfirmDialog({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 font-sans">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 font-sans" data-key-layer="">
       <style>{`select.his-picked option:checked { background: #7dff7d; color: #003300; }`}</style>
       <div className="flex max-h-[96vh] w-[min(58rem,98vw)] flex-col overflow-hidden border-2 border-[#004d00] bg-[#c5e6c5] shadow-2xl">
         {/* 頂列：身分／電話／地址 */}
@@ -1210,7 +1210,7 @@ export function RegisterConfirmDialog({
           )}
           <button
             type="button"
-            disabled={busy || seqBusy || !form.idNo.trim() || !form.birthday.trim()}
+            disabled={busy || seqBusy || !form.birthday.trim() || (!selfPayForm && !form.idNo.trim())}
             className="rounded border border-[#004d00] bg-[#004d00] px-3 py-1 text-[12px] font-bold text-white disabled:opacity-50"
             onClick={() => void onConfirm()}
           >

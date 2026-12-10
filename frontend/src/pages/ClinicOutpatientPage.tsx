@@ -2755,7 +2755,7 @@ export function ClinicOutpatientPage() {
         refundOpen ||
         otherMenuOpen
       ) {
-        if (fnKey) ev.preventDefault();
+        if (fnKey || ev.key === "Enter") ev.preventDefault();
         return;
       }
       if (!isList) {
@@ -3107,10 +3107,8 @@ export function ClinicOutpatientPage() {
       else setConfirmError(message);
       void refreshQueue();
     } finally {
-      if (!stored) {
-        setSeqBusy(false);
-        setRegisterBusy(false);
-      }
+      setSeqBusy(false);
+      setRegisterBusy(false);
     }
   };
 

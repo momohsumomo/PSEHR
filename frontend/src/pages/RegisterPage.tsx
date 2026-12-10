@@ -575,10 +575,8 @@ export function RegisterPage() {
       else setConfirmError(message);
       void refreshQueue();
     } finally {
-      if (!stored) {
-        setSeqBusy(false);
-        setBusy(false);
-      }
+      setSeqBusy(false);
+      setBusy(false);
     }
   };
 
@@ -787,6 +785,7 @@ export function RegisterPage() {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") return;
       if (finderOpen || newPatientQuery != null || checkInAsk != null || confirmOpen || deleteOpen || stubId || icInfoOpen || pharmacistOpen || registerOptionsOpen || patientEditOpen || printMenuOpen) {
+        if (ev.key === "Enter" || /^F([1-9]|10|11)$/.test(ev.key)) ev.preventDefault();
         return;
       }
       const tag = (ev.target as HTMLElement)?.tagName;

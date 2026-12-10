@@ -167,6 +167,32 @@ function Call-PrintCdp([string]$Method, [string]$ParamsJson) {
   throw "edge reply timeout"
 }
 
+function Start-UserPrintEdge([string]$Edge, [string]$Arguments) {
+  # Admin can kill a leftover Edge, but an Edge it starts is handed to the clinic window.
+  # Ask the logged-in user to start this one, in its own profile.
+  $vbs = Join-Path $Root "print_edge.vbs"
+  $run = '"' + $Edge + '" ' + $Arguments
+  $escaped = $run.Replace('"', '""')
+  Set-Content -Path $vbs -Value ('CreateObject("WScript.Shell").Run "' + $escaped + '", 0, False') -Encoding Unicode
+  try {
+    Start-Process -FilePath (Join-Path $env:SystemRoot "explorer.exe") -ArgumentList ('"' + $vbs + '"')
+  } catch {
+    Write-Log $_.Exception.Message
+  }
+}
+
+function Wait-PrintPort([string]$Marker, [int]$Seconds) {
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $deadline) {
+    if (Test-Path -LiteralPath $Marker) {
+      $line = @(Get-Content -LiteralPath $Marker -ErrorAction SilentlyContinue)[0]
+      if ($line -match "^\d+$") { return [int]$line }
+    }
+    Start-Sleep -Milliseconds 50
+  }
+  return 0
+}
+
 function Ensure-PrintEdge([string]$Edge) {
   if ($script:PrintWs -and $script:PrintWs.State -eq [System.Net.WebSockets.WebSocketState]::Open) { return }
   Stop-PrintEdge
@@ -189,19 +215,15 @@ function Ensure-PrintEdge([string]$Edge) {
   $script:PrintErr = [System.IO.File]::Create((Join-Path $profile "err.txt"))
   $null = $proc.StandardOutput.BaseStream.CopyToAsync($script:PrintOut)
   $null = $proc.StandardError.BaseStream.CopyToAsync($script:PrintErr)
-  $deadline = (Get-Date).AddSeconds(15)
-  $port = 0
-  while ((Get-Date) -lt $deadline) {
-    if (Test-Path -LiteralPath $marker) {
-      $line = @(Get-Content -LiteralPath $marker -ErrorAction SilentlyContinue)[0]
-      if ($line -match "^\d+$") { $port = [int]$line; break }
-    }
-    Start-Sleep -Milliseconds 50
-  }
+  $port = Wait-PrintPort $marker 15
   if ($port -le 0) {
-    if ($proc.HasExited -and @(Get-ClinicEdge $profile).Count -eq 0) { throw "edge exited" }
-    throw "edge debug port missing"
+    $edgeArgs = $psi.Arguments
+    Stop-PrintEdge
+    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue }
+    Start-UserPrintEdge $Edge $edgeArgs
+    $port = Wait-PrintPort $marker 15
   }
+  if ($port -le 0) { throw "edge debug port missing" }
   $script:PrintPort = $port
   $wsUrl = ""
   $lookUntil = (Get-Date).AddSeconds(8)

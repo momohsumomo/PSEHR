@@ -10,6 +10,17 @@ let stampSeq = 1;
 const stack: StackEntry[] = [];
 let listening = false;
 
+function onKeyBehindDialog(ev: KeyboardEvent) {
+  if (ev.key === "Escape") return;
+  const layers = document.querySelectorAll("[data-key-layer]");
+  if (!layers.length) return;
+  const node = ev.target instanceof Node ? ev.target : null;
+  if (node && Array.from(layers).some((layer) => layer.contains(node))) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  ev.stopImmediatePropagation();
+}
+
 function onEscape(ev: KeyboardEvent) {
   if (ev.key !== "Escape") return;
   if (ev.isComposing || ev.keyCode === 229) return;
@@ -31,6 +42,7 @@ function onEscape(ev: KeyboardEvent) {
 function ensureListener() {
   if (listening || typeof window === "undefined") return;
   listening = true;
+  window.addEventListener("keydown", onKeyBehindDialog, true);
   window.addEventListener("keydown", onEscape, true);
 }
 

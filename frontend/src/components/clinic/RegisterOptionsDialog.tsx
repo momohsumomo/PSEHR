@@ -90,6 +90,8 @@ export function RegisterOptionsDialog({
   useEffect(() => {
     if (!open) return;
     const onKey = (ev: KeyboardEvent) => {
+      const root = document.querySelector("[data-register-options]");
+      if (root && ev.target instanceof Node && !root.contains(ev.target)) return;
       if (ev.key === "Escape") {
         return;
       }
@@ -128,6 +130,8 @@ export function RegisterOptionsDialog({
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-2"
+      data-key-layer=""
+      data-register-options=""
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

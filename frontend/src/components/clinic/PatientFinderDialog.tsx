@@ -161,6 +161,7 @@ export function PatientFinderDialog({ open, initialQuery = "", onClose, onSelect
   return createPortal(
     <div
       className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/45"
+      data-key-layer=""
       onKeyDown={onKeyDown}
     >
       <div className="flex max-h-[88%] w-[min(42rem,96%)] flex-col overflow-hidden rounded border border-[#004D00] bg-[#D4ECD4] shadow-xl">
@@ -222,6 +223,7 @@ export function PatientFinderDialog({ open, initialQuery = "", onClose, onSelect
                   className={`cursor-pointer ${
                     idx === selectedIdx ? "bg-[#004D00] text-white" : "hover:bg-[#E8F8E8]"
                   }`}
+                  onMouseDown={(ev) => ev.preventDefault()}
                   onClick={() => setSelectedIdx(idx)}
                   onDoubleClick={() => confirmHit(h)}
                 >
