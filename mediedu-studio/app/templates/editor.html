@@ -10,9 +10,9 @@
       <input name="title" maxlength="42" required value="{{ item.title }}">
       <label>題目</label>
       <textarea name="prompt" rows="3" required>{{ q.prompt }}</textarea>
-      <label>比較不合適的做法</label>
+      <label class="mark bad">✕</label>
       <input name="wrong" maxlength="42" required value="{{ q.wrong }}">
-      <label>比較合適的做法</label>
+      <label class="mark good">○</label>
       <input name="right" maxlength="42" required value="{{ q.right }}">
       <label>答完要說的話</label>
       <textarea name="explain" rows="5">{{ q.explain }}</textarea>

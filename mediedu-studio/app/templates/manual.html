@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+  <h1>自訂手動新增</h1>
+  <p class="lead">自己寫這一題。</p>
+  {% if error %}<p class="stop">{{ error }}</p>{% endif %}
+  <form class="sheetbox" method="post" action="/studio/drafts" enctype="multipart/form-data">
+    <input type="hidden" name="manual" value="1">
+    <label>標題</label>
+    <input type="text" name="title" maxlength="42" required>
+    <label>題目</label>
+    <textarea name="prompt" rows="3" required></textarea>
+    <label class="mark bad">✕</label>
+    <input type="text" name="wrong" maxlength="42" required>
+    <label class="mark good">○</label>
+    <input type="text" name="right" maxlength="42" required>
+    <label>答完要說的話</label>
+    <textarea name="explain" rows="5"></textarea>
+    <label>照片，有就直接用</label>
+    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+    <p style="margin-top:16px;"><button class="btn" type="submit">建立</button></p>
+  </form>
+  <p style="margin-top:18px;"><a href="/studio">回到新增衛教</a></p>
+{% endblock %}

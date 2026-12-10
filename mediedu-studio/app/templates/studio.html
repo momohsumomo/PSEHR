@@ -1,22 +1,15 @@
 {% extends "base.html" %}
 {% block body %}
   <h1>新增衛教</h1>
-  <p class="lead">寫一題就好。病人先選一個做法，答完才看說明。有照片就直接上傳，沒有照片就只顯示文字。</p>
+  <p class="lead">把要教的話貼上來，或上傳 PDF。照片有就一起放。模型只根據文字整理成一題，不會從照片猜測病情，也不另外畫圖。整理完請看過再放到候診。</p>
   {% if error %}<p class="stop">{{ error }}</p>{% endif %}
-  <form class="sheetbox" method="post" action="/studio/drafts" enctype="multipart/form-data">
-    <label>標題</label>
-    <input type="text" name="title" maxlength="42" required>
-    <label>題目</label>
-    <textarea name="prompt" rows="3" required placeholder="要病人想的那一句。"></textarea>
-    <label>比較不合適的做法</label>
-    <input type="text" name="wrong" maxlength="42" required>
-    <label>比較合適的做法</label>
-    <input type="text" name="right" maxlength="42" required>
-    <label>答完要說的話</label>
-    <textarea name="explain" rows="5" placeholder="答完以後出現的說明。"></textarea>
-    <label>照片，有就直接用</label>
-    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
-    <p class="small">用詞在這台電腦檢查，不會把文章送出去。要模型改口語，到頁尾匯入金鑰。金鑰存在這台主機，網頁不再顯示。</p>
-    <p style="margin-top:16px;"><button class="btn" type="submit">建立</button></p>
+  <form class="sheetbox" method="post" action="/studio/intake" enctype="multipart/form-data">
+    <label>文字</label>
+    <textarea name="material" rows="10" placeholder="貼上你要教的內容。"></textarea>
+    <label>PDF 或照片</label>
+    <input type="file" name="files" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf" multiple>
+    <p class="small">用詞在這台電腦檢查。文字只有在你按下去、而且這台已經有金鑰時，才會送出整理。{% if not has_key %}這台還沒有金鑰。先到頁尾匯入，或用下面的手動新增。{% endif %}</p>
+    <p style="margin-top:16px;"><button class="btn" type="submit">整理成一題</button></p>
   </form>
+  <p style="margin-top:18px;"><a href="/studio/manual">自訂手動新增</a></p>
 {% endblock %}

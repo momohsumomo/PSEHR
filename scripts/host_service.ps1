@@ -121,8 +121,8 @@ function Start-Studio {
     "set PYTHONPATH=$dir",
     "set STUDIO_LAN_ADMIN=1",
     "set STUDIO_PUBLIC_PREFIX=/mediedu-svc",
-    "`"$Py`" -c `"import jinja2`" 1>nul 2>nul",
-    "if errorlevel 1 `"$Py`" -m pip install -q jinja2",
+    "`"$Py`" -c `"import jinja2,pypdf`" 1>nul 2>nul",
+    "if errorlevel 1 `"$Py`" -m pip install -q jinja2 pypdf",
     "`"$Py`" -m uvicorn app.main:app --host 127.0.0.1 --port 5088 1>> `"$logFile`" 2>&1"
   ) | Set-Content -Path $bat -Encoding ASCII
   Start-Process -FilePath $bat -WorkingDirectory $dir -WindowStyle Hidden | Out-Null

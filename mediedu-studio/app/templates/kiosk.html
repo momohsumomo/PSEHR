@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>候診衛教</title>
-  <link rel="stylesheet" href="/static/studio.css?v=20261210">
+  <link rel="stylesheet" href="/static/studio.css?v=20261211">
 </head>
 <body class="kiosk">
 <div class="cover" id="cover">
@@ -51,8 +51,8 @@
   const why = document.getElementById("why");
   const pics = document.getElementById("pics");
   const idle = document.getElementById("idle");
-  const YES = "對，這是比較合適的做法。";
-  const NO = "這個做法比較不合適。";
+  const YES = "○";
+  const NO = "✕";
   let order = deck.map((_, i) => i);
   let cursor = 0;
   let remain = 45;
@@ -104,6 +104,7 @@
     after.hidden = true;
     pics.innerHTML = "";
     verdict.textContent = "";
+    verdict.className = "";
     why.textContent = "";
     buttons.forEach((button, index) => {
       const choice = choices[index];
@@ -117,6 +118,7 @@
           other.className = choices[otherIndex].ok ? "good" : "bad";
         });
         verdict.textContent = choice.ok ? YES : NO;
+        verdict.className = choice.ok ? "good" : "bad";
         why.textContent = question.explain || "";
         const shots = item.photos || [];
         if (shots.length) {

@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import access_auth, art, db, google_auth
 from app.gate import review
-from app.llm import api_key, clear_key, key_from_json, polish, save_key
+from app.llm import api_key, clear_key, compose, key_from_json, polish, save_key
 from app.render_png import shoot
 from app.script import build_script
 
@@ -291,8 +291,15 @@ def studio(request: Request, error: str = ""):
         templates=db.list_templates(),
         error=error,
         nav="home",
+        has_key=bool(api_key()),
         status={"ebm": "wait", "ad": "wait"},
     )
+
+
+@app.get("/studio/manual")
+def studio_manual(request: Request, error: str = ""):
+    clinic = current(request)
+    return render(request, "manual.html", clinic=clinic, error=error, nav="home")
 
 
 
@@ -327,19 +334,16 @@ def _image_suffix(data: bytes) -> str:
     return ""
 
 
-async def _take_photos(content_id: int, uploads, photos: list[str]) -> str:
+def _save_image_bytes(content_id: int, blobs: list[bytes], photos: list[str]) -> str:
     folder = ROOT / "data" / "photos" / str(content_id)
     folder.mkdir(parents=True, exist_ok=True)
     used = {int(name[:2]) for name in photos if _PHOTO.fullmatch(name)}
     skipped = False
     capped = False
-    for upload in uploads or []:
+    for data in blobs:
         if len(photos) >= 8:
             capped = True
             break
-        if not getattr(upload, "filename", ""):
-            continue
-        data = await upload.read()
         suffix = _image_suffix(data)
         if not suffix or len(data) > 8_000_000:
             skipped = True
@@ -356,6 +360,30 @@ async def _take_photos(content_id: int, uploads, photos: list[str]) -> str:
     return ""
 
 
+async def _take_photos(content_id: int, uploads, photos: list[str]) -> str:
+    blobs = []
+    for upload in uploads or []:
+        if getattr(upload, "filename", ""):
+            blobs.append(await upload.read())
+    return _save_image_bytes(content_id, blobs, photos)
+
+
+def _pdf_text(data: bytes) -> str | None:
+    if not data.startswith(b"%PDF") or len(data) > 12_000_000:
+        return ""
+    try:
+        from io import BytesIO
+        from pypdf import PdfReader
+    except ImportError:
+        return None
+    try:
+        reader = PdfReader(BytesIO(data))
+        parts = [(page.extract_text() or "") for page in reader.pages[:20]]
+    except Exception:
+        return ""
+    return "\n".join(parts).strip()[:12000]
+
+
 @app.post("/studio/drafts")
 async def create_draft(request: Request):
     clinic = current(request)
@@ -366,7 +394,8 @@ async def create_draft(request: Request):
     right, right_changed = _soften(str(form.get("right") or ""), 42)
     explain, explain_changed = _soften(str(form.get("explain") or ""), 600)
     if len(title) < 2 or len(prompt) < 2 or len(wrong) < 1 or len(right) < 1:
-        return RedirectResponse("/studio?error=" + quote("題目和兩個做法都要寫"), status_code=303)
+        target = "/studio/manual" if form.get("manual") else "/studio"
+        return RedirectResponse(target + "?error=" + quote("題目和兩個做法都要寫"), status_code=303)
     gate = review("\n".join([title, prompt, wrong, right, explain]))
     item = db.create_content(
         clinic["id"],
@@ -397,6 +426,75 @@ async def create_draft(request: Request):
     if bits:
         url += "?notice=" + quote(" ".join(bits))
     return RedirectResponse(url, status_code=303)
+
+
+@app.post("/studio/intake")
+async def intake(request: Request):
+    clinic = current(request)
+    form = await request.form()
+    chunks = []
+    typed = str(form.get("material") or "").strip()
+    if typed:
+        chunks.append(typed)
+    images: list[bytes] = []
+    pdf_missing = False
+    pdf_empty = False
+    for upload in form.getlist("files"):
+        if not getattr(upload, "filename", ""):
+            continue
+        data = await upload.read()
+        if data.startswith(b"%PDF"):
+            text = _pdf_text(data)
+            if text is None:
+                pdf_missing = True
+            elif text:
+                chunks.append(text)
+            else:
+                pdf_empty = True
+        elif _image_suffix(data):
+            images.append(data)
+    if not chunks:
+        if images:
+            message = "照片會用上，還需要文字或 PDF，模型才知道要教什麼。"
+        elif pdf_missing:
+            message = "這台還不能讀 PDF，請把文字貼上。"
+        elif pdf_empty:
+            message = "這份 PDF 沒有可讀的文字，請把內容貼上。"
+        else:
+            message = "貼上文字，或上傳 PDF。"
+        return RedirectResponse("/studio?error=" + quote(message), status_code=303)
+    if not api_key():
+        return RedirectResponse("/studio?error=" + quote("先到頁尾匯入金鑰。要自己寫，用自訂手動新增。"), status_code=303)
+    lesson = compose("\n\n".join(chunks), clinic.get("tone_notes") or "")
+    if not lesson:
+        return RedirectResponse("/studio?error=" + quote("這次沒有整理出來。可以改貼短一點，或用自訂手動新增。"), status_code=303)
+    title, title_changed = _soften(lesson["title"], 42)
+    prompt, prompt_changed = _soften(lesson["prompt"], 80)
+    wrong, wrong_changed = _soften(lesson["wrong"], 42)
+    right, right_changed = _soften(lesson["right"], 42)
+    explain, explain_changed = _soften(lesson["explain"], 600)
+    gate = review("\n".join([title, prompt, wrong, right, explain]))
+    item = db.create_content(
+        clinic["id"],
+        {"title": title, "audience": "候診病人", "kind": "quiz", "source_text": typed or explain, "revised_text": explain, "gate": gate},
+    )
+    script = {
+        "kind": "quiz",
+        "font": "m",
+        "photos": [],
+        "panels": [],
+        "questions": [{"prompt": prompt, "wrong": wrong, "right": right, "explain": explain}],
+    }
+    photo_note = _save_image_bytes(item["id"], images, script["photos"])
+    db.save_content(item["id"], {"kind": "quiz", "source_text": typed or explain, "revised_text": explain, "script": script, "status": "ready"})
+    bits = ["請看過再放到候診。"]
+    if any((title_changed, prompt_changed, wrong_changed, right_changed, explain_changed)):
+        bits.append("有幾個不能寫的詞，已改成較穩的說法。")
+    if photo_note:
+        bits.append(photo_note)
+    if pdf_empty:
+        bits.append("有一份 PDF 沒有可讀的文字。")
+    return RedirectResponse(f"/studio/{item['id']}?notice=" + quote(" ".join(bits)), status_code=303)
 
 
 @app.get("/studio/{content_id}")

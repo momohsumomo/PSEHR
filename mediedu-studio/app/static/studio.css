@@ -200,7 +200,12 @@ body.app { display: flex; min-height: 100vh; background: #f4f1ea; }
 .choices button.good { background: #d9ebe4; }
 .choices button.bad { background: #f6e4e1; }
 .choices button:disabled { cursor: default; }
-#verdict { font-size: 28px; font-weight: 700; margin: 18px 0 6px; }
+#verdict { font-size: 72px; font-weight: 700; line-height: 1; margin: 12px 0; }
+#verdict.good { color: #1f7a4d; }
+#verdict.bad { color: #a33b32; }
+label.mark { font-size: 32px; line-height: 1; margin-top: 12px; }
+label.mark.bad { color: #a33b32; }
+label.mark.good { color: #1f7a4d; }
 #why { font-size: 20px; line-height: 1.5; margin: 0; }
 .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
 .pics .cell { position: relative; border-radius: 22px; overflow: hidden; background: #e7efea; aspect-ratio: 4 / 5; }
