@@ -2755,7 +2755,7 @@ export function ClinicOutpatientPage() {
         refundOpen ||
         otherMenuOpen
       ) {
-        if (fnKey || ev.key === "Enter") ev.preventDefault();
+        if (fnKey) ev.preventDefault();
         return;
       }
       if (!isList) {
@@ -4266,7 +4266,7 @@ export function ClinicOutpatientPage() {
       />
       <PatientFinderDialog
         open={finderOpen}
-        paused={patientEditOpen}
+        paused={patientEditOpen || newPatientQuery != null}
         initialQuery={finderSeed}
         onClose={() => setFinderOpen(false)}
         onSelect={onPatientPickedForRegister}

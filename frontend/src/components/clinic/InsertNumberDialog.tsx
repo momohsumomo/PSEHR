@@ -21,17 +21,21 @@ export function InsertNumberDialog({ open, gap, tail, onYes, onNo }: Props) {
       if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
         ev.preventDefault();
         ev.stopPropagation();
+        ev.stopImmediatePropagation();
         setPickYes(ev.key === "ArrowLeft");
         return;
       }
       if (ev.key === "Enter") {
         ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
         if (pickYes) onYes();
         else onNo();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture so the page under this dialog cannot also act on the same Enter.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, onYes, onNo, pickYes]);
 
   const ring = "outline outline-2 outline-offset-1 outline-[#E08000]";

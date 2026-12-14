@@ -784,8 +784,21 @@ export function RegisterPage() {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") return;
-      if (finderOpen || newPatientQuery != null || checkInAsk != null || confirmOpen || deleteOpen || stubId || icInfoOpen || pharmacistOpen || registerOptionsOpen || patientEditOpen || printMenuOpen) {
-        if (ev.key === "Enter" || /^F([1-9]|10|11)$/.test(ev.key)) ev.preventDefault();
+      if (
+        finderOpen ||
+        newPatientQuery != null ||
+        checkInAsk != null ||
+        insertAsk != null ||
+        confirmOpen ||
+        deleteOpen ||
+        stubId ||
+        icInfoOpen ||
+        pharmacistOpen ||
+        registerOptionsOpen ||
+        patientEditOpen ||
+        printMenuOpen
+      ) {
+        if (/^F([1-9]|10|11)$/.test(ev.key)) ev.preventDefault();
         return;
       }
       const tag = (ev.target as HTMLElement)?.tagName;
@@ -892,6 +905,9 @@ export function RegisterPage() {
     navigate,
     confirmOpen,
     finderOpen,
+    newPatientQuery,
+    checkInAsk,
+    insertAsk,
     deleteOpen,
     selected,
     apiMode,
@@ -1354,7 +1370,7 @@ export function RegisterPage() {
 
       <PatientFinderDialog
         open={finderOpen}
-        paused={patientEditOpen}
+        paused={patientEditOpen || newPatientQuery != null}
         initialQuery={finderSeed}
         onClose={() => setFinderOpen(false)}
         onSelect={onPatientPicked}
