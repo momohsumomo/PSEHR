@@ -111,6 +111,8 @@ function ageFromRoc(roc: string): string {
 
 const COPAY_FIXED = "50";
 
+const NO_DEPOSIT_MODES = new Set(["noCard", "childNoCard", "pregnantNoCard", "badCard", "paper", "afterCheck"]);
+
 function identityFeePatch(
   code: string,
   hit: { deposit?: number; reg_fee?: number; copay?: number } | undefined,
@@ -369,6 +371,13 @@ export function RegisterConfirmDialog({
     if (willSelf) return { ...next, ...enterSelfPayFees() };
     if (wasSelf) return { ...next, ...leaveSelfPayFees() };
     return next;
+  };
+
+  /** Only 押單 holds a deposit. Clear the field and the 押金 shown in the identity line. */
+  const clearDeposit = (next: Partial<RegisterEditForm>) => {
+    next.deposit = "";
+    depositTouched.current = false;
+    setIdFeeNote((note) => note.replace(/\u3000\u62bc\u91d1 \d+/, ""));
   };
 
   const chooseStudent = (yes: boolean) => {
@@ -724,6 +733,7 @@ export function RegisterConfirmDialog({
       next.paperCard = q.icException === "paper";
       next.afterCheck = q.icException === "afterCheck" ? "2" : "1";
       if (q.icException === "selfPay") next.caseNo = "9X";
+      if (NO_DEPOSIT_MODES.has(q.icException)) clearDeposit(next);
     } else if (isSelfPay(form.icException, form.caseNo) && q.kind !== "appointment") {
       const back = heldException.current && heldException.current !== "selfPay" ? heldException.current : "deposit";
       next.icException = back;
@@ -978,6 +988,8 @@ export function RegisterConfirmDialog({
                         depositTouched.current = false;
                       } else if (icException === "deposit" && !String(form.deposit || "").trim()) {
                         next.deposit = loadClinicRegisterDefaults().depositAmount;
+                      } else if (NO_DEPOSIT_MODES.has(icException)) {
+                        clearDeposit(next);
                       }
                     }
                     onChange(withFee(next));

@@ -953,7 +953,14 @@ export function useClinicWorkspace(options?: {
           throw new Error("健保局未回傳就醫序號／識別碼。未掛進清單。");
         }
         if (noCard && !treatSeq && !treatmentNumber) {
-          seqNote = [seqNote, "無卡未取號，以押單掛進清單"].filter(Boolean).join(" · ");
+          throw new Error(
+            [
+              seqNote,
+              "沒有取到健保局的就醫識別碼，這筆沒有掛號。無卡例外要用這台讀卡機裡的安全模組卡向健保局取碼，請檢查讀卡機與讀卡軟體；一時修不好就改選押單。",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          );
         }
       } else {
         seqNote = treatSeq
