@@ -896,7 +896,34 @@ export async function fetchOpenDeposits(idNo: string): Promise<{ items: OpenDepo
   return request(`/nhi/v1/deposits/open?${q.toString()}`);
 }
 
-export async function refundDeposit(encounterId: string, cashBook = true): Promise<{
+function bureauStatus(err: unknown): number | undefined {
+  return err && typeof err === "object" && "statusCode" in err
+    ? (err as { statusCode?: number }).statusCode
+    : undefined;
+}
+
+/** 卡過期（3201）或就醫次數用完（3213）：向健保局更新卡片內容。 */
+async function updateLocalHcContent(timeoutMessage: string): Promise<void> {
+  const updateSign = await signLocalHc("04");
+  const updateCtrl = new AbortController();
+  const updateTimer = window.setTimeout(() => updateCtrl.abort(), 5000);
+  try {
+    await request("/nhi/v1/card/hc-content-update", {
+      method: "POST",
+      body: JSON.stringify({ deskSign: updateSign }),
+      signal: updateCtrl.signal,
+    });
+  } catch (updateErr) {
+    if (updateErr instanceof DOMException && updateErr.name === "AbortError") {
+      throw new Error(timeoutMessage);
+    }
+    throw updateErr;
+  } finally {
+    window.clearTimeout(updateTimer);
+  }
+}
+
+async function postRefund(encounterId: string, cashBook: boolean): Promise<{
   ok: boolean;
   amount: number;
   sequenceNumber: string;
@@ -909,6 +936,23 @@ export async function refundDeposit(encounterId: string, cashBook = true): Promi
     method: "POST",
     body: JSON.stringify({ basic, deskSign, cashBook }),
   });
+}
+
+export async function refundDeposit(encounterId: string, cashBook = true): Promise<{
+  ok: boolean;
+  amount: number;
+  sequenceNumber: string;
+  uploadDate: string;
+  reason: string;
+}> {
+  try {
+    return await postRefund(encounterId, cashBook);
+  } catch (e) {
+    const code = bureauStatus(e);
+    if (code !== 3201 && code !== 3213) throw e;
+    await updateLocalHcContent("更新健保卡逾時。這張卡沒有改寫，也沒有退押。");
+    return await postRefund(encounterId, cashBook);
+  }
 }
 
 type SeqNextResult = {
@@ -970,7 +1014,7 @@ export async function fetchSeqNext(body: {
   try {
     return { ...(await post(deskSign)), cardIdentity: identity };
   } catch (e) {
-    const code = e && typeof e === "object" && "statusCode" in e ? (e as { statusCode?: number }).statusCode : undefined;
+    const code = bureauStatus(e);
     const refreshable = !noCard && mode !== "selfPay" && mode !== "deposit" && (code === 3201 || code === 3213);
     if (!refreshable) {
       if (e instanceof DOMException && e.name === "AbortError") {
@@ -978,23 +1022,7 @@ export async function fetchSeqNext(body: {
       }
       throw e;
     }
-    const updateSign = await signLocalHc("04");
-    const updateCtrl = new AbortController();
-    const updateTimer = window.setTimeout(() => updateCtrl.abort(), 40000);
-    try {
-      await request("/nhi/v1/card/hc-content-update", {
-        method: "POST",
-        body: JSON.stringify({ deskSign: updateSign }),
-        signal: updateCtrl.signal,
-      });
-    } catch (updateErr) {
-      if (updateErr instanceof DOMException && updateErr.name === "AbortError") {
-        throw new Error("更新健保卡逾時。這張卡沒有改寫，也沒有取號。");
-      }
-      throw updateErr;
-    } finally {
-      window.clearTimeout(updateTimer);
-    }
+    await updateLocalHcContent("更新健保卡逾時。這張卡沒有改寫，也沒有取號。");
     try {
       identity = cardMark(await readLocalHcBasic().catch(() => ({}))) || identity;
       return { ...(await post(await signLocalHc("03"))), cardIdentity: identity };
