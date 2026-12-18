@@ -158,6 +158,7 @@ export function LobbyPage() {
       label: "工具",
       subItems: [
         { label: "\u5c0d\u9f4a\u7167\u7247\u6a94\u540d", path: "look-sync" },
+        { label: "\u532f\u5165\u7167\u7247", path: "/photo-import" },
         { label: "影像管理", path: "/img-manager" },
         { label: "載入當日照護線上", path: "/register?care=today" },
         { label: "\u8b80\u5361\u4e26\u5b58\u6e2c\u8a66", path: "coexist-test" },

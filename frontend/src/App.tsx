@@ -28,6 +28,7 @@ import { IntakeKioskPage } from "@/pages/IntakeKioskPage";
 import { AnatomyPreviewPage } from "@/pages/AnatomyPreviewPage";
 import { SelfRegisterKioskPage } from "@/pages/SelfRegisterKioskPage";
 import { MedieduStudioFrame } from "@/pages/MedieduStudioFrame";
+import { PhotoImportPage } from "@/pages/PhotoImportPage";
 import { applyHisDocumentTheme } from "@/lib/hisTheme";
 import { PrintPreviewHost } from "@/components/clinic/PrintPreviewDialog";
 import { DeskExeNotice } from "@/components/clinic/DeskExeNotice";
@@ -74,6 +75,7 @@ function AppShell() {
       <Route path="/upload-manager" element={<UploadManagerPage />} />
       <Route path="/speaker" element={<SpeakerPage />} />
       <Route path="/img-manager" element={<ImgManagerPage />} />
+      <Route path="/photo-import" element={<PhotoImportPage />} />
       <Route path="/referral" element={<ReferralPage />} />
       <Route path="/preventive-care" element={<PreventiveCarePage />} />
       <Route path="/previsit/:encounterId" element={<PatientPreVisitPage />} />

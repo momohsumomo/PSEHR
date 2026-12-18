@@ -40,6 +40,7 @@ from src.api.routers import (
     outpatient,
     packages,
     patient,
+    photo_import,
     quality_lab,
     referral,
     same_day,
@@ -128,6 +129,7 @@ app.include_router(ic_upload.router)
 app.include_router(same_day.router)
 app.include_router(packages.router)
 app.include_router(maintenance.router)
+app.include_router(photo_import.router)
 
 
 @app.on_event("startup")

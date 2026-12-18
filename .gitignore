@@ -12,6 +12,7 @@ build/
 
 # Clinic machine only: charts, keys, local price packs
 data/
+tools/clinic-image/credential.json
 *.db
 .env
 .env.*
