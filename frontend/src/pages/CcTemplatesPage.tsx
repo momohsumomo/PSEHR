@@ -101,9 +101,8 @@ export function CcTemplatesPage() {
       setOv(nextOv);
       setSource("api");
       setNotice("\u5df2\u5beb\u5165\u5f71\u5b50\u5eab\u4e3b\u8a34\u7bc4\u672c");
-    } catch {
-      setSource("local");
-      setNotice("\u5f8c\u7aef\u672a\u9023\uff1a\u5df2\u5b58\u672c\u6a5f");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "主訴範本沒有寫進主機。");
     }
   };
 

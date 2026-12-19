@@ -218,7 +218,7 @@ export function ClinicOutpatientPage() {
     queueColumns,
     queueColumnKeys,
   } = useDefaultUiConfig();
-  const { catalog } = useClinicCatalog();
+  const { catalog, notice: catalogNotice, loaded: catalogLoaded } = useClinicCatalog();
   const [session, setSession] = useState<ClinicSession | null>(() => seekBoot ?? loadClinicSession());
   const [entered, setEntered] = useState(seekBoot != null);
   const [gateOpen, setGateOpen] = useState(seekBoot == null);
@@ -1428,7 +1428,9 @@ export function ClinicOutpatientPage() {
         delete next[selectedEncounterId];
         return next;
       });
-      void saveChartDraft(selectedEncounterId, null).catch(() => undefined);
+      void saveChartDraft(selectedEncounterId, null).catch((err: unknown) => {
+        setActionError(err instanceof Error ? err.message : "主機上的病歷暫存沒有清掉。");
+      });
       setApiRxOverlay(null);
       setApiDxOverlay(null);
       ccDirtyRef.current = false;
@@ -1895,7 +1897,9 @@ export function ClinicOutpatientPage() {
           delete next[eid];
           return next;
         });
-        void saveChartDraft(eid, null).catch(() => undefined);
+        void saveChartDraft(eid, null).catch((err: unknown) => {
+          setActionError(err instanceof Error ? err.message : "主機上的病歷暫存沒有清掉。");
+        });
         if (entry?.queueStatus === "in_progress") {
           void handleStatusChange(eid, "waiting", { keepClosed: true }).then(() => refreshQueue());
         }
@@ -3161,7 +3165,9 @@ export function ClinicOutpatientPage() {
       const droppedPatient = queue.find((row) => row.encounterId === dropped)?.patientId;
       retiredDraftsRef.current.add(dropped);
       dropChartDraft(dropped);
-      void saveChartDraft(dropped, null).catch(() => undefined);
+      void saveChartDraft(dropped, null).catch((err: unknown) => {
+        setActionError(err instanceof Error ? err.message : "主機上的病歷暫存沒有清掉。");
+      });
       ccDirtyRef.current = false;
       chartDirtyRef.current = false;
       forgetPatientHistory(droppedPatient);
@@ -3340,6 +3346,9 @@ export function ClinicOutpatientPage() {
         <p className="bg-amber-100 px-2 py-0 text-xs text-amber-900">
           {error}（請確認後端 API 已啟動）
         </p>
+      )}
+      {!catalogLoaded && catalogNotice && (
+        <p className="bg-amber-100 px-2 py-0 text-xs text-amber-900">{catalogNotice}</p>
       )}
       {actionError && (
         <p className="bg-red-100 px-2 py-0 text-xs text-red-900">{actionError}</p>

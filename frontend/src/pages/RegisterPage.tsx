@@ -1489,7 +1489,9 @@ export function RegisterPage() {
           setDeleteError(null);
           try {
             dropChartDraft(selectedId);
-            void saveChartDraft(selectedId, null).catch(() => undefined);
+            void saveChartDraft(selectedId, null).catch((err: unknown) => {
+              setDeleteError(err instanceof Error ? err.message : "主機上的病歷暫存沒有清掉。");
+            });
             const res = await cancelRegister({ encounterId: selectedId, mode });
             const rows = displayQueueRef.current;
             const idx = rows.findIndex((row) => row.encounterId === selectedId);
