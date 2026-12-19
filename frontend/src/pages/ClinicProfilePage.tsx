@@ -55,7 +55,13 @@ export function ClinicProfilePage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const bundle = await loadClinicBundle();
+      let bundle;
+      try {
+        bundle = await loadClinicBundle();
+      } catch (err) {
+        if (!cancelled) setSaveNotice(err instanceof Error ? err.message : "讀不到主機的院所資料。");
+        return;
+      }
       if (cancelled) return;
       setProfile(bundle.profile);
       setFees(bundle.fees);
@@ -80,9 +86,6 @@ export function ClinicProfilePage() {
       } catch {
         /* offline: case page stays empty until the API is up */
       }
-      if (bundle.source === "local") {
-        setSaveNotice("後端未連線：目前用本機快取。連上 API 後再存檔會寫入影子庫。");
-      }
     })();
     return () => {
       cancelled = true;
@@ -93,7 +96,13 @@ export function ClinicProfilePage() {
     savePrintSettings(printer);
     const meta = saveLocalDeviceMeta(deviceMeta);
     setDeviceMeta(meta);
-    const where = await persistClinicBundle({ profile, fees, workflow });
+    let where: "api" | "local" = "api";
+    try {
+      where = await persistClinicBundle({ profile, fees, workflow });
+    } catch (err) {
+      setSaveNotice(err instanceof Error ? err.message : "院所資料沒有寫進主機。");
+      return;
+    }
     try {
       await saveClinicDevice(meta.id, {
         label: meta.label,

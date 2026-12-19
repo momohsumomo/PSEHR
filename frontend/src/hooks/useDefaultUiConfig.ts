@@ -72,19 +72,7 @@ export function useDefaultUiConfig() {
     config,
     loaded,
     prefs,
-    ccChips: (() => {
-      try {
-        const raw = localStorage.getItem("wundadi-cc-templates");
-        if (raw) {
-          const rows = JSON.parse(raw) as Array<{ text?: string }>;
-          const texts = rows.map((r) => (r.text || "").trim()).filter(Boolean);
-          if (texts.length) return texts;
-        }
-      } catch {
-        /* ignore */
-      }
-      return config.ccChips ?? FALLBACK_UI_CONFIG.ccChips!;
-    })(),
+    ccChips: config.ccChips ?? FALLBACK_UI_CONFIG.ccChips!,
     ccTemplates: config.ccTemplates ?? [],
     sections: config.sections ?? FALLBACK_UI_CONFIG.sections!,
     ...withRoomColumn(

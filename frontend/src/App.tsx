@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { LobbyPage } from "@/pages/LobbyPage";
 import { PatientListPage } from "@/pages/PatientListPage";
@@ -28,6 +28,7 @@ import { IntakeKioskPage } from "@/pages/IntakeKioskPage";
 import { AnatomyPreviewPage } from "@/pages/AnatomyPreviewPage";
 import { SelfRegisterKioskPage } from "@/pages/SelfRegisterKioskPage";
 import { MedieduStudioFrame } from "@/pages/MedieduStudioFrame";
+import { loadClinicBundle } from "@/lib/clinicProfile";
 import { PhotoImportPage } from "@/pages/PhotoImportPage";
 import { applyHisDocumentTheme } from "@/lib/hisTheme";
 import { PrintPreviewHost } from "@/components/clinic/PrintPreviewDialog";
@@ -89,6 +90,8 @@ function AppShell() {
 }
 
 export default function App() {
+  const [hostReady, setHostReady] = useState(false);
+  const [hostError, setHostError] = useState("");
   useEffect(() => {
     applyHisDocumentTheme();
     let machineId = localStorage.getItem("machine_id");
@@ -97,7 +100,27 @@ export default function App() {
       machineId = `MC-ROOM-A-${randHex}`;
       localStorage.setItem("machine_id", machineId);
     }
+    for (const key of [
+      "psehr.chartDrafts.v1",
+      "wundadi-clinic-profile-page-v2",
+      "wundadi-clinic-profile-page",
+      "wundadi-cc-templates",
+    ]) {
+      localStorage.removeItem(key);
+    }
+    void loadClinicBundle()
+      .then(() => setHostReady(true))
+      .catch((err: unknown) => {
+        setHostError(err instanceof Error ? err.message : "讀不到主機的院所資料。");
+      });
   }, []);
+
+  if (hostError) {
+    return <p className="p-6 text-black">{hostError}</p>;
+  }
+  if (!hostReady) {
+    return <p className="p-6 text-black">正在讀主機的院所資料…</p>;
+  }
 
   return (
     <BrowserRouter>

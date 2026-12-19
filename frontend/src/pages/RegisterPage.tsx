@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useClinicWorkspace } from "@/hooks/useClinicWorkspace";
-import { cancelRegister, CardReadError, fetchStaff, importCareOnline, type CardFaultReport } from "@/api/clinicApi";
+import { cancelRegister, CardReadError, fetchStaff, importCareOnline, saveChartDraft, type CardFaultReport } from "@/api/clinicApi";
 import { dropChartDraft } from "@/lib/chartDraft";
 import { pharmacistDisplayName, type ClinicStaffLike } from "@/lib/doctorName";
 import { IcCardInfoDialog } from "@/components/clinic/IcCardInfoDialog";
@@ -1489,6 +1489,7 @@ export function RegisterPage() {
           setDeleteError(null);
           try {
             dropChartDraft(selectedId);
+            void saveChartDraft(selectedId, null).catch(() => undefined);
             const res = await cancelRegister({ encounterId: selectedId, mode });
             const rows = displayQueueRef.current;
             const idx = rows.findIndex((row) => row.encounterId === selectedId);

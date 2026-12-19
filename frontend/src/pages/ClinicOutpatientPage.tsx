@@ -81,7 +81,7 @@ import {
   applyClinicDrugDisplayNames,
   resolvePackageLines,
 } from "@/utils/catalogRx";
-import { cancelRegister, writeVisitToCard, CardReadError, type CardFaultReport, patchEncounterReg, previewVisitCase, fetchStaff, fetchQualityLabOrders, saveReferralSlip, uploadReferralSlip, fetchReplyForVisit, fetchOutSlipForVisit, type ReferralSlipRow, claimChartOpen, releaseChartOpen, CHART_IN_USE } from "@/api/clinicApi";
+import { cancelRegister, writeVisitToCard, CardReadError, type CardFaultReport, patchEncounterReg, previewVisitCase, fetchStaff, fetchQualityLabOrders, saveReferralSlip, uploadReferralSlip, fetchReplyForVisit, fetchOutSlipForVisit, type ReferralSlipRow, claimChartOpen, releaseChartOpen, CHART_IN_USE, fetchChartDraft, saveChartDraft } from "@/api/clinicApi";
 import { dropChartDraft } from "@/lib/chartDraft";
 import { displayCase, prescriptionDays, prescriptionOrders, storedCase } from "@/lib/caseMark";
 import { ageYearsMonths } from "@/lib/ageLabel";
@@ -152,27 +152,9 @@ function chineseDxName(row: DiagnosisRow, catalog: CatalogDiagnosis[]): string {
   return String(pick?.nameZh || "").trim();
 }
 
-const CHART_DRAFT_KEY = "psehr.chartDrafts.v1";
 const PAPER_REFERRAL_CODE = "PAPERREF";
 
 type ChartDraft = { cc: string; dx: DiagnosisRow[]; rx: RxLine[]; bound?: string; base?: string };
-
-function loadChartDrafts(): Record<string, ChartDraft> {
-  try {
-    const raw = localStorage.getItem(CHART_DRAFT_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, ChartDraft>;
-    if (!parsed || typeof parsed !== "object") return {};
-    const out: Record<string, ChartDraft> = {};
-    for (const [id, draft] of Object.entries(parsed)) {
-      if (!draft || draft.bound !== id) continue;
-      out[id] = draft;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
 /** 門診申報 d19–d23：一個主診斷、四個次診斷。 */
 const CLAIM_DX_LIMIT = 5;
@@ -470,14 +452,42 @@ export function ClinicOutpatientPage() {
     },
     [],
   );
-  const [visitDrafts, setVisitDrafts] = useState<Record<string, ChartDraft>>(loadChartDrafts);
+  const [visitDrafts, setVisitDrafts] = useState<Record<string, ChartDraft>>({});
+  const [draftReadyFor, setDraftReadyFor] = useState("");
   useEffect(() => {
-    try {
-      localStorage.setItem(CHART_DRAFT_KEY, JSON.stringify(visitDrafts));
-    } catch {
-      /* keep going if this computer cannot store the draft */
+    if (!selectedEncounterId) {
+      setDraftReadyFor("");
+      return;
     }
-  }, [visitDrafts]);
+    const eid = selectedEncounterId;
+    let stop = false;
+    setDraftReadyFor("");
+    void fetchChartDraft(eid)
+      .then((draft) => {
+        if (stop) return;
+        setVisitDrafts((prev) => {
+          const next = { ...prev };
+          if (draft && (draft.cc.trim() || draft.dx.length || draft.rx.length)) {
+            next[eid] = {
+              cc: draft.cc,
+              dx: draft.dx as DiagnosisRow[],
+              rx: draft.rx as RxLine[],
+              bound: eid,
+            };
+          } else {
+            delete next[eid];
+          }
+          return next;
+        });
+        setDraftReadyFor(eid);
+      })
+      .catch((err: unknown) => {
+        if (!stop) setActionError(err instanceof Error ? err.message : "讀不到主機上的病歷暫存。");
+      });
+    return () => {
+      stop = true;
+    };
+  }, [selectedEncounterId]);
   const ccDirtyRef = useRef(false);
   const chartDirtyRef = useRef(false);
   const chartEncounterRef = useRef<string | null>(null);
@@ -774,7 +784,7 @@ export function ClinicOutpatientPage() {
   const hostClosed = hostStatus === "finished" || hostStatus === "onleave" || hostStatus === "cancelled";
 
   useEffect(() => {
-    if (!selectedEncounterId || ccFromWs === undefined) return;
+    if (!selectedEncounterId || ccFromWs === undefined || draftReadyFor !== selectedEncounterId) return;
     const editingThis =
       (ccDirtyRef.current || chartDirtyRef.current) &&
       (ccSlot.id === selectedEncounterId ||
@@ -792,7 +802,7 @@ export function ClinicOutpatientPage() {
       finished,
       serverCc: server,
       selectedId: selectedEncounterId,
-      draft,
+      draft: draft ? { ...draft, base: serverSig } : null,
       serverSig,
     });
     if (paint.restoreDraft && draft) {
@@ -823,6 +833,7 @@ export function ClinicOutpatientPage() {
     setApiRxOverlay,
     setCcText,
     visitDrafts,
+    draftReadyFor,
   ]);
 
   useEffect(() => {
@@ -1417,6 +1428,7 @@ export function ClinicOutpatientPage() {
         delete next[selectedEncounterId];
         return next;
       });
+      void saveChartDraft(selectedEncounterId, null).catch(() => undefined);
       setApiRxOverlay(null);
       setApiDxOverlay(null);
       ccDirtyRef.current = false;
@@ -1867,6 +1879,9 @@ export function ClinicOutpatientPage() {
             base: prev[eid]?.base ?? serverSig,
           },
         }));
+        void saveChartDraft(eid, { cc: ccText, dx: displayDiagnoses, rx: currentRx }).catch((err: unknown) => {
+          setActionError(err instanceof Error ? err.message : "病歷暫存沒有寫進主機。");
+        });
         // This PC's queue can be a few seconds old; another PC may have just finished the visit.
         if (entry?.queueStatus !== "in_progress") {
           void handleStatusChange(eid, "in_progress", { keepClosed: true }).then(() => refreshQueue());
@@ -1880,6 +1895,7 @@ export function ClinicOutpatientPage() {
           delete next[eid];
           return next;
         });
+        void saveChartDraft(eid, null).catch(() => undefined);
         if (entry?.queueStatus === "in_progress") {
           void handleStatusChange(eid, "waiting", { keepClosed: true }).then(() => refreshQueue());
         }
@@ -3145,6 +3161,7 @@ export function ClinicOutpatientPage() {
       const droppedPatient = queue.find((row) => row.encounterId === dropped)?.patientId;
       retiredDraftsRef.current.add(dropped);
       dropChartDraft(dropped);
+      void saveChartDraft(dropped, null).catch(() => undefined);
       ccDirtyRef.current = false;
       chartDirtyRef.current = false;
       forgetPatientHistory(droppedPatient);

@@ -1962,6 +1962,22 @@ export async function fetchClinicProfile(): Promise<{ ok: boolean; source: strin
   return request(`/clinic/settings/profile`);
 }
 
+export type HostChartDraft = { cc: string; dx: unknown[]; rx: unknown[] };
+
+export async function fetchChartDraft(encounterId: string): Promise<HostChartDraft | null> {
+  const res = await request<{ draft: HostChartDraft | null }>(
+    `/clinic/settings/chart-draft/${encodeURIComponent(encounterId)}`,
+  );
+  return res.draft;
+}
+
+export async function saveChartDraft(encounterId: string, draft: HostChartDraft | null): Promise<void> {
+  await request(`/clinic/settings/chart-draft/${encodeURIComponent(encounterId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ draft: draft ?? { cc: "", dx: [], rx: [] } }),
+  });
+}
+
 export type AddressDistrict = { name: string; zip: string };
 export type AddressCity = { name: string; districts: AddressDistrict[] };
 export type AddressFavorite = { city: string; district: string; road: string };

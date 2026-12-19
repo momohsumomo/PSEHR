@@ -209,21 +209,21 @@ function fromBundle(data: ClinicProfileBundle): {
   };
 }
 
+let hostBundle: {
+  profile: ClinicProfileFields;
+  fees: ClinicFees;
+  workflow: ClinicWorkflow;
+} | null = null;
+
 export function readLocalClinicBundle(): {
   profile: ClinicProfileFields;
   fees: ClinicFees;
   workflow: ClinicWorkflow;
 } {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) {
-      return { profile: DEFAULT_PROFILE, fees: DEFAULT_FEES, workflow: DEFAULT_WORKFLOW };
-    }
-    const parsed = JSON.parse(raw) as ClinicProfileBundle;
-    return fromBundle(parsed);
-  } catch {
-    return { profile: DEFAULT_PROFILE, fees: DEFAULT_FEES, workflow: DEFAULT_WORKFLOW };
+  if (!hostBundle) {
+    throw new Error("院所資料還沒有從主機讀到。");
   }
+  return hostBundle;
 }
 
 export async function loadClinicBundle(): Promise<{
@@ -232,17 +232,10 @@ export async function loadClinicBundle(): Promise<{
   workflow: ClinicWorkflow;
   source: "api" | "local";
 }> {
-  try {
-    const res = await fetchClinicProfile();
-    const bundle = fromBundle(res.data);
-    localStorage.setItem(
-      PROFILE_KEY,
-      JSON.stringify({ profile: bundle.profile, fees: bundle.fees, workflow: bundle.workflow }),
-    );
-    return { ...bundle, source: "api" };
-  } catch {
-    return { ...readLocalClinicBundle(), source: "local" };
-  }
+  const res = await fetchClinicProfile();
+  const bundle = fromBundle(res.data);
+  hostBundle = bundle;
+  return { ...bundle, source: "api" };
 }
 
 export async function persistClinicBundle(bundle: {
@@ -250,14 +243,13 @@ export async function persistClinicBundle(bundle: {
   fees: ClinicFees;
   workflow: ClinicWorkflow;
 }): Promise<"api" | "local"> {
-  const stamped = { ...bundle, fees: { ...bundle.fees, feeRulesVersion: 2 } };
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(stamped));
-  try {
-    await saveClinicProfile(bundle);
-    return "api";
-  } catch {
-    return "local";
-  }
+  await saveClinicProfile(bundle);
+  hostBundle = {
+    profile: bundle.profile,
+    fees: bundle.fees,
+    workflow: bundle.workflow,
+  };
+  return "api";
 }
 
 /** ?P?B????????w?]?]????????F?i?????s???|??s?^?C */

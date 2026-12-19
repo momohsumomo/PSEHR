@@ -265,8 +265,10 @@ export function useClinicCatalog() {
     try {
       const r = await fetchCatalogOverrides();
       ov = { ...EMPTY_OVERRIDES, ...r.data };
-    } catch {
-      /* overrides optional when offline */
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "讀不到主機的院內藥品病名修改。");
+      setLoaded(false);
+      return;
     }
     const merged = mergeCatalog(baseCat, ov);
     console.info(

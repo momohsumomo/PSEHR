@@ -290,6 +290,41 @@ def apply_specialty_template(template_id: str) -> dict[str, Any]:
     }
 
 
+_DRAFT_KEY = "chart_drafts_v1"
+
+
+def _drafts() -> dict[str, Any]:
+    raw = get_shadow_store().get_json_setting(_DRAFT_KEY) or {}
+    return raw if isinstance(raw, dict) else {}
+
+
+@router.get("/chart-draft/{encounter_id}")
+def get_chart_draft(encounter_id: str) -> dict[str, Any]:
+    row = _drafts().get(encounter_id.strip())
+    if not isinstance(row, dict):
+        return {"ok": True, "draft": None}
+    return {"ok": True, "draft": row}
+
+
+@router.put("/chart-draft/{encounter_id}")
+def put_chart_draft(encounter_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    eid = encounter_id.strip()
+    if not eid:
+        raise HTTPException(status_code=400, detail="encounter required")
+    data = payload.get("draft") if isinstance(payload.get("draft"), dict) else payload
+    drafts = _drafts()
+    if not data or not (str(data.get("cc") or "").strip() or data.get("dx") or data.get("rx")):
+        drafts.pop(eid, None)
+    else:
+        drafts[eid] = {
+            "cc": str(data.get("cc") or ""),
+            "dx": list(data.get("dx") or []),
+            "rx": list(data.get("rx") or []),
+        }
+    get_shadow_store().set_json_setting(_DRAFT_KEY, drafts)
+    return {"ok": True}
+
+
 @router.get("/catalog-overrides")
 def get_catalog_overrides() -> dict[str, Any]:
     raw = get_shadow_store().get_json_setting(CATALOG_KEY) or {}

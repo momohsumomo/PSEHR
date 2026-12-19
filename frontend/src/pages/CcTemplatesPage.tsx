@@ -65,26 +65,9 @@ export function CcTemplatesPage() {
           setNotice(`已載入 ${fromApi.length} 筆`);
           return;
         }
-      } catch {
-        /* fall through to default_ui_config */
-      }
-      try {
-        const raw = localStorage.getItem("wundadi-cc-templates");
-        if (raw) {
-          const parsed = JSON.parse(raw) as Row[];
-          if (Array.isArray(parsed) && parsed.length) {
-            if (!cancelled) {
-              setRows(parsed);
-              setSource("local");
-              setSelectedId(parsed[0]?.id ?? null);
-              setForm(parsed[0] ?? { id: "", text: "", type: "" });
-              setNotice(`已載入 ${parsed.length} 筆`);
-            }
-            return;
-          }
-        }
-      } catch {
-        /* ignore */
+      } catch (err) {
+        if (!cancelled) setNotice(err instanceof Error ? err.message : "讀不到主機的主訴範本。");
+        return;
       }
       if (cancelled) return;
       let next: Row[];
@@ -112,7 +95,6 @@ export function CcTemplatesPage() {
 
   const persist = async (next: Row[]) => {
     setRows(next);
-    localStorage.setItem("wundadi-cc-templates", JSON.stringify(next));
     try {
       const nextOv = { ...ov, ccTemplates: next };
       await saveCatalogOverrides(nextOv);
