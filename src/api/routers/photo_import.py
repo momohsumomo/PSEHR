@@ -70,6 +70,7 @@ async def photo_run(
                 "copiedLook": result.copied_look,
                 "copiedBackup": result.copied_backup,
                 "unmatched": result.unmatched,
+                "unfiled": result.unfiled,
                 "folder": result.folder,
             }
 

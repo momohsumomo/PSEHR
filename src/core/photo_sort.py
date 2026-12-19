@@ -46,17 +46,14 @@ def save_output_parent(store, path: str) -> str:
     return text
 
 
-def _patients(store, iso_day: str) -> list[dict[str, str]]:
+def _patients(store) -> list[dict[str, str]]:
+    """Same list the old Excel had: every chart, ID, and name. Not only one day."""
     with store._connect() as conn:
         rows = conn.execute(
             """
-            SELECT pi.medical_no, pi.id_no, pi.family_name, pi.given_name
-            FROM encounter_index ei
-            JOIN patient_index pi ON pi.resource_id = ei.patient_id
-            WHERE ei.encounter_date = ?
-              AND IFNULL(ei.queue_status, '') != 'cancelled'
-            """,
-            (iso_day[:10],),
+            SELECT medical_no, id_no, family_name, given_name
+            FROM patient_index
+            """
         ).fetchall()
     found: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -166,6 +163,7 @@ class SortResult:
     copied_look: int
     copied_backup: int
     unmatched: list[str]
+    unfiled: int
     folder: str
 
 
@@ -185,9 +183,9 @@ def sort_photos(store, iso_day: str, source_dir: Path) -> SortResult:
     files = sorted(path for path in source_dir.iterdir() if path.is_file() and _DSC.match(path.name))
     if not files:
         raise ValueError("這個資料夾裡沒有 DSC00000.JPG 這種照片。")
-    people = _patients(store, day)
+    people = _patients(store)
     if not people:
-        raise ValueError("這一天沒有掛號，沒有名單可對。")
+        raise ValueError("主機沒有病患名單，沒有辦法對照片。")
     texts = _ocr_many(files)
     backup_root = parent_path / roc_photo_name(day)
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -199,8 +197,6 @@ def sort_photos(store, iso_day: str, source_dir: Path) -> SortResult:
 
     def flush(chart: str | None, id_no: str | None, ocr_name: str | None, on_list: bool) -> None:
         nonlocal groups, copied_look, copied_backup
-        if not pending:
-            return
         groups += 1
         chart_text = chart or "000000"
         name = (ocr_name or "XXX").replace("?", "X")
@@ -208,7 +204,7 @@ def sort_photos(store, iso_day: str, source_dir: Path) -> SortResult:
         person_dir.mkdir(parents=True, exist_ok=True)
         look_names = None
         look_dir = None
-        if chart and len(chart) == 6 and chart.isdigit():
+        if pending and chart and len(chart) == 6 and chart.isdigit():
             look_dir = chart_folder(chart)
             look_dir.mkdir(parents=True, exist_ok=True)
             look_names = _next_look_names(chart, len(pending))
@@ -239,5 +235,6 @@ def sort_photos(store, iso_day: str, source_dir: Path) -> SortResult:
         copied_look=copied_look,
         copied_backup=copied_backup,
         unmatched=unmatched,
+        unfiled=len(files) - copied_backup,
         folder=str(backup_root),
     )

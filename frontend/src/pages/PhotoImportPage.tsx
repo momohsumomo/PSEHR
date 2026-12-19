@@ -9,6 +9,7 @@ type RunResult = {
   copiedLook: number;
   copiedBackup: number;
   unmatched: string[];
+  unfiled: number;
   folder: string;
 };
 
@@ -97,8 +98,10 @@ export function PhotoImportPage() {
       })
       .then((result) => {
         const missed = result.unmatched.length ? `名單沒有：${result.unmatched.join("、")}。` : "";
+        const left = result.unfiled > 0 ? `還有 ${result.unfiled} 張沒有歸進姓名資料夾。` : "";
+        const head = result.groups > 0 ? "已歸檔。" : "沒有做出姓名資料夾。";
         setNote(
-          `完成。${result.photos} 張，分成 ${result.groups} 位，相片庫 ${result.copiedLook} 張，輸出 ${result.copiedBackup} 張。資料夾 ${result.folder}。${missed}`,
+          `${head}${result.photos} 張，分成 ${result.groups} 位，相片庫 ${result.copiedLook} 張，輸出 ${result.copiedBackup} 張。資料夾 ${result.folder}。${left}${missed}`,
         );
       })
       .catch((err: unknown) => setNote(err instanceof Error ? err.message : "沒有完成"))
@@ -106,18 +109,18 @@ export function PhotoImportPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 p-8 text-[#E7EEF8]">
-      <h1 className="text-2xl font-semibold">匯入照片</h1>
+    <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 bg-white p-8 text-black">
+      <h1 className="text-2xl font-semibold text-black">匯入照片</h1>
       <label className="flex flex-col gap-1 text-sm">
         看診日
         <input
           type="date"
           value={day}
-          className="rounded border border-white/20 bg-black/30 px-2 py-1"
+          className="rounded border border-black/40 bg-white px-2 py-1 text-black"
           onChange={(event) => setDay(event.target.value)}
         />
       </label>
-      <p className="text-sm text-[#C5D2E6]">用這一天的掛號名單對人，不用 Excel。輸出資料夾會叫 {folderName || "—"}。</p>
+      <p className="text-sm text-black">依照片順序，用全部病患名單對人。日期只用來命名資料夾 {folderName || "—"}。</p>
       <label className="flex flex-col gap-1 text-sm">
         照片來源
         <input
@@ -132,13 +135,13 @@ export function PhotoImportPage() {
         輸出位置（主機上的資料夾，記一次）
         <input
           value={parent}
-          className="rounded border border-white/20 bg-black/30 px-2 py-1"
+          className="rounded border border-black/40 bg-white px-2 py-1 text-black"
           onChange={(event) => setParent(event.target.value)}
         />
       </label>
-      <p className="text-sm text-[#C5D2E6]">相片庫已接好，寫進 {lookRoot || "目前的 LOOK 資料夾"}。</p>
+      <p className="text-sm text-black">相片庫已接好，寫進 {lookRoot || "目前的 LOOK 資料夾"}。</p>
       <div className="flex gap-2">
-        <button type="button" className="rounded border border-white/20 px-3 py-2 text-sm" onClick={saveParent}>
+        <button type="button" className="rounded border border-black/40 px-3 py-2 text-sm text-black" onClick={saveParent}>
           記住位置
         </button>
         <button
@@ -149,11 +152,11 @@ export function PhotoImportPage() {
         >
           開始匯入
         </button>
-        <button type="button" className="rounded border border-white/20 px-3 py-2 text-sm" onClick={() => navigate("/")}>
+        <button type="button" className="rounded border border-black/40 px-3 py-2 text-sm text-black" onClick={() => navigate("/")}>
           回大廳
         </button>
       </div>
-      {note ? <p className="text-sm leading-6 text-[#F3D48A]">{note}</p> : null}
+      {note ? <p className="text-sm leading-6 text-black">{note}</p> : null}
     </div>
   );
 }
