@@ -18,7 +18,7 @@ from pathlib import Path
 
 from src.core.look_images import chart_folder, look_name, next_look_serial
 
-_DSC = re.compile(r"^DSC[0-9]{5}\.JPG$", re.IGNORECASE)
+_DSC = re.compile(r"^DSC[0-9]{5}\.JPG")
 _ID = re.compile(r"[A-Z][0-9]{9}")
 _CHART = re.compile(r"([0-1][0-9]{5})([\u4e00-\u9fff]{2,3})?")
 _SETTING = "photo_import_output_parent"
@@ -94,7 +94,8 @@ def _read_text(client, path: Path) -> str:
     notes = response.text_annotations
     if not notes:
         return ""
-    return notes[0].description or ""
+    # Same wrapper the old tool parsed, so the 100-character rule sees the same length.
+    return '\n"{}"'.format(notes[0].description or "")
 
 
 def _ocr_many(paths: list[Path]) -> list[str]:
