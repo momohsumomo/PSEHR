@@ -1962,7 +1962,8 @@ export async function fetchClinicProfile(): Promise<{ ok: boolean; source: strin
   return request(`/clinic/settings/profile`);
 }
 
-export type HostChartDraft = { cc: string; dx: unknown[]; rx: unknown[] };
+/** `base` is the saved chart (serverChartSig) the draft was edited from. */
+export type HostChartDraft = { cc: string; dx: unknown[]; rx: unknown[]; base?: string };
 
 export async function fetchChartDraft(encounterId: string): Promise<HostChartDraft | null> {
   const res = await request<{ draft: HostChartDraft | null }>(

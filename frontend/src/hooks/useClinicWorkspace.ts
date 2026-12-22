@@ -43,6 +43,7 @@ import type { IncomingChoice } from "@/components/clinic/ReferralAcceptDialogs";
 import { BAD_CARD_REASON, claimSeqFor } from "@/lib/nocardClaim";
 import { roomNumber } from "@/lib/roomMark";
 import { rememberRegisteredPick } from "@/lib/queueOrder";
+import { serverChartSig } from "@/lib/chartScreen";
 import {
   buildConditionIntake,
   buildMedicationIntake,
@@ -1307,20 +1308,32 @@ export function useClinicWorkspace(options?: {
   /**
    * Saving replaces the visit's diagnoses and orders with this screen. When another PC saved after this
    * screen loaded, that would wipe its rows, so refuse, reload, and return the reason ("" = safe to save).
+   * `screenBase` is the server chart the on-screen edits started from; the loaded chart can be refetched
+   * underneath edits, so it alone does not prove the screen is current.
    */
-  const chartChangedElsewhere = useCallback(async (): Promise<string> => {
+  const chartChangedElsewhere = useCallback(async (screenBase?: string): Promise<string> => {
     if (!apiMode || !selectedEncounterId) return "";
     const eid = selectedEncounterId;
     if (!workspaceLive) {
       return "\u9019\u6b21\u770b\u8a3a\u7684\u75c5\u6b77\u9084\u6c92\u8f09\u5165\u5b8c\u6210\uff0c\u9019\u6b21\u6c92\u6709\u5b58\u6a94\u3002\u8acb\u7b49\u756b\u9762\u8f09\u5165\u5f8c\u518d\u5b58\u3002";
     }
     const fresh = mapWorkspace(await fetchWorkspace(eid, { historyLimit: 0 }));
-    if (savedRowIds(fresh.diagnoses, fresh.currentRx) === savedRowIds(workspaceLive.diagnoses, workspaceLive.currentRx)) {
+    const base = screenBase ?? serverChartSig(workspaceLive.diagnoses, workspaceLive.currentRx);
+    if (
+      savedRowIds(fresh.diagnoses, fresh.currentRx) === savedRowIds(workspaceLive.diagnoses, workspaceLive.currentRx) &&
+      serverChartSig(fresh.diagnoses, fresh.currentRx) === base
+    ) {
       return "";
     }
     await refreshWorkspace(eid);
     return "\u5225\u53f0\u96fb\u8166\u525b\u5b58\u904e\u9019\u6b21\u770b\u8a3a\u7684\u75c5\u6b77\uff0c\u9019\u53f0\u756b\u9762\u662f\u820a\u7684\uff0c\u9019\u6b21\u6c92\u6709\u5b58\u6a94\u3002\u756b\u9762\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u78ba\u8a8d\u8a3a\u65b7\u8207\u8655\u7f6e\u5f8c\u518d\u5b58\u3002";
   }, [apiMode, selectedEncounterId, workspaceLive, refreshWorkspace]);
+
+  /** serverChartSig of the visit as the host has it now. */
+  const hostChartSig = useCallback(async (encounterId: string): Promise<string> => {
+    const fresh = mapWorkspace(await fetchWorkspace(encounterId, { historyLimit: 0 }));
+    return serverChartSig(fresh.diagnoses, fresh.currentRx);
+  }, []);
 
   const persistVisit = useCallback(
     async (chiefComplaint: string, dxRows: DiagnosisRow[], rxLines: RxLine[]) => {
@@ -1618,6 +1631,7 @@ export function useClinicWorkspace(options?: {
     emptyCurrentRx,
     cloneRxLines,
     chartChangedElsewhere,
+    hostChartSig,
     handleStatusChange,
     refreshQueue,
     refreshWorkspace,

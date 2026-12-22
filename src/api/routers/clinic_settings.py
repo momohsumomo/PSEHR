@@ -321,6 +321,8 @@ def put_chart_draft(encounter_id: str, payload: dict[str, Any]) -> dict[str, Any
             "dx": list(data.get("dx") or []),
             "rx": list(data.get("rx") or []),
         }
+        if isinstance(data.get("base"), str):
+            drafts[eid]["base"] = data["base"]
     get_shadow_store().set_json_setting(_DRAFT_KEY, drafts)
     return {"ok": True}
 

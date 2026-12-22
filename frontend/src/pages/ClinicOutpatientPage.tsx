@@ -263,6 +263,7 @@ export function ClinicOutpatientPage() {
     persistVisit,
     persistHistoryVisit,
     chartChangedElsewhere,
+    hostChartSig,
     refreshQueue,
     forgetPatientHistory,
     readCardRegisterPatient,
@@ -428,9 +429,43 @@ export function ClinicOutpatientPage() {
   });
   const apiDxOverlay = overlayForEncounter(dxSlot.id, selectedEncounterId || "", dxSlot.value);
   const apiRxOverlay = overlayForEncounter(rxSlot.id, selectedEncounterId || "", rxSlot.value);
+  // Saved chart (serverChartSig) the on-screen edits of each encounter started from. The loaded chart
+  // is refetched under the edits, so the save check compares the host against this instead.
+  const overlayBaseRef = useRef<Record<string, string>>({});
+  const serverSigRef = useRef("");
+  const heldRef = useRef({ dx: "", rx: "" });
+  const noteOverlayBase = useCallback((id: string, kind: "dx" | "rx", cleared: boolean) => {
+    if (!id) return;
+    if (cleared) {
+      if (heldRef.current[kind] === id) heldRef.current[kind] = "";
+      const other = kind === "dx" ? heldRef.current.rx : heldRef.current.dx;
+      if (other !== id) delete overlayBaseRef.current[id];
+      return;
+    }
+    const dropped = heldRef.current[kind];
+    heldRef.current[kind] = id;
+    const otherNow = kind === "dx" ? heldRef.current.rx : heldRef.current.dx;
+    if (dropped && dropped !== id && dropped !== otherNow) delete overlayBaseRef.current[dropped];
+    if (!(id in overlayBaseRef.current)) overlayBaseRef.current[id] = serverSigRef.current;
+  }, []);
+  /**
+   * Runs a write this PC makes to the visit's orders by itself, so it is not taken for another PC saving.
+   * The screen moves to the new host chart only if it matched the host just before the write.
+   */
+  const withOwnOrderWrite = useCallback(
+    async <T,>(id: string, write: () => Promise<T>): Promise<T> => {
+      if (!id || !(id in overlayBaseRef.current)) return write();
+      const before = await hostChartSig(id);
+      const result = await write();
+      if (overlayBaseRef.current[id] === before) overlayBaseRef.current[id] = await hostChartSig(id);
+      return result;
+    },
+    [hostChartSig],
+  );
   const setApiDxOverlay = useCallback(
     (action: DiagnosisRow[] | null | ((prev: DiagnosisRow[] | null) => DiagnosisRow[] | null)) => {
       const id = chartNowRef.current;
+      noteOverlayBase(id, "dx", action === null);
       setDxSlot((prev) => {
         const current = prev.id === id ? prev.value : null;
         const value = typeof action === "function" ? action(current) : action;
@@ -438,11 +473,12 @@ export function ClinicOutpatientPage() {
         return { id, value };
       });
     },
-    [],
+    [noteOverlayBase],
   );
   const setApiRxOverlay = useCallback(
     (action: RxLine[] | null | ((prev: RxLine[] | null) => RxLine[] | null)) => {
       const id = chartNowRef.current;
+      noteOverlayBase(id, "rx", action === null);
       setRxSlot((prev) => {
         const current = prev.id === id ? prev.value : null;
         const value = typeof action === "function" ? action(current) : action;
@@ -450,7 +486,7 @@ export function ClinicOutpatientPage() {
         return { id, value };
       });
     },
-    [],
+    [noteOverlayBase],
   );
   const [visitDrafts, setVisitDrafts] = useState<Record<string, ChartDraft>>({});
   const [draftReadyFor, setDraftReadyFor] = useState("");
@@ -473,6 +509,7 @@ export function ClinicOutpatientPage() {
               dx: draft.dx as DiagnosisRow[],
               rx: draft.rx as RxLine[],
               bound: eid,
+              base: draft.base,
             };
           } else {
             delete next[eid];
@@ -690,8 +727,8 @@ export function ClinicOutpatientPage() {
       const code = (row.nhiCode || "").toUpperCase();
       return code === "01038C" || code === "00193C";
     })) return;
-    void ensureAcceptReferralOrder(id);
-  }, [apiMode, selected?.encounterId, selected?.acceptReferral, currentRxRaw, ensureAcceptReferralOrder]);
+    void withOwnOrderWrite(id, () => ensureAcceptReferralOrder(id)).catch(() => undefined);
+  }, [apiMode, selected?.encounterId, selected?.acceptReferral, currentRxRaw, ensureAcceptReferralOrder, withOwnOrderWrite]);
   const displayHistoryVisits = useMemo(
     () =>
       historyVisits.map((v) => ({
@@ -779,6 +816,7 @@ export function ClinicOutpatientPage() {
     () => serverChartSig(diagnoses, apiCurrentRx ?? []),
     [diagnoses, apiCurrentRx],
   );
+  serverSigRef.current = serverSig;
   // The chart just fetched from the host; this PC's queue list can lag behind it.
   const hostStatus = String((encounterResource as { status?: string } | null)?.status || "");
   const hostClosed = hostStatus === "finished" || hostStatus === "onleave" || hostStatus === "cancelled";
@@ -802,16 +840,25 @@ export function ClinicOutpatientPage() {
       finished,
       serverCc: server,
       selectedId: selectedEncounterId,
-      draft: draft ? { ...draft, base: serverSig } : null,
+      draft,
       serverSig,
     });
     if (paint.restoreDraft && draft) {
+      overlayBaseRef.current[selectedEncounterId] = draft.base ?? serverSig;
       setCcText(draft.cc);
       setApiDxOverlay(draft.dx);
       setApiRxOverlay(draft.rx);
       return;
     }
     setCcText(paint.cc);
+    const held =
+      heldRef.current.dx === selectedEncounterId || heldRef.current.rx === selectedEncounterId;
+    const heldBase = overlayBaseRef.current[selectedEncounterId];
+    if (held && heldBase !== undefined && heldBase !== serverSig) {
+      // Unedited rows painted from an older chart; another PC has saved since, so show its chart.
+      setApiDxOverlay(null);
+      setApiRxOverlay(null);
+    }
     if (paint.dropDraft) {
       setVisitDrafts((prev) => {
         if (!prev[selectedEncounterId]) return prev;
@@ -1253,9 +1300,19 @@ export function ClinicOutpatientPage() {
     let replyPending = false;
     try {
       if (apiMode) {
-        const stale = await chartChangedElsewhere();
+        const stale = await chartChangedElsewhere(overlayBaseRef.current[selectedEncounterId]);
         if (stale) {
           setSaveLayerOpen(false);
+          setVisitDrafts((prev) => {
+            if (!prev[selectedEncounterId]) return prev;
+            const next = { ...prev };
+            delete next[selectedEncounterId];
+            return next;
+          });
+          setApiRxOverlay(null);
+          setApiDxOverlay(null);
+          ccDirtyRef.current = false;
+          chartDirtyRef.current = false;
           setActionError(stale);
           return;
         }
@@ -1326,6 +1383,13 @@ export function ClinicOutpatientPage() {
           dxForSave = displayDiagnoses;
         }
         await persistVisit(ccForSave, dxForSave, currentRx);
+        if (selectedEncounterId in overlayBaseRef.current) {
+          try {
+            overlayBaseRef.current[selectedEncounterId] = await hostChartSig(selectedEncounterId);
+          } catch {
+            /* a retry after a failed card write is then refused and reloads instead of saving */
+          }
+        }
         try {
           await persistVitals({
             weight: chartVitals.weight,
@@ -1448,6 +1512,7 @@ export function ClinicOutpatientPage() {
     selectedEncounterId,
     apiMode,
     chartChangedElsewhere,
+    hostChartSig,
     persistVisit,
     persistVitals,
     chartVitals,
@@ -1871,6 +1936,7 @@ export function ClinicOutpatientPage() {
       const rx = currentRx.filter((row) => (row.nhiCode || row.name || "").trim());
       const body = Boolean(cc) || dx.length > 0 || rx.length > 0;
       if (touched && body) {
+        const base = overlayBaseRef.current[eid] ?? visitDrafts[eid]?.base ?? serverSig;
         setVisitDrafts((prev) => ({
           ...prev,
           [eid]: {
@@ -1878,10 +1944,10 @@ export function ClinicOutpatientPage() {
             dx: displayDiagnoses,
             rx: currentRx,
             bound: eid,
-            base: prev[eid]?.base ?? serverSig,
+            base,
           },
         }));
-        void saveChartDraft(eid, { cc: ccText, dx: displayDiagnoses, rx: currentRx }).catch((err: unknown) => {
+        void saveChartDraft(eid, { cc: ccText, dx: displayDiagnoses, rx: currentRx, base }).catch((err: unknown) => {
           setActionError(err instanceof Error ? err.message : "病歷暫存沒有寫進主機。");
         });
         // This PC's queue can be a few seconds old; another PC may have just finished the visit.
@@ -4037,7 +4103,7 @@ export function ClinicOutpatientPage() {
           if (info.paper) return;
           void (async () => {
             try {
-              const medId = await ensureOutboundReferralOrder(eid);
+              const medId = await withOwnOrderWrite(eid, () => ensureOutboundReferralOrder(eid));
               if (medId) {
                 const line: RxLine = {
                   id: medId,
