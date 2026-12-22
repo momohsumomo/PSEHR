@@ -11,13 +11,29 @@ export type ChartDraftBody = {
 };
 
 type SigDx = { icd10?: string; nhiIcd10?: string; text?: string };
-type SigRx = { nhiCode?: string; name?: string; qty?: number | string; days?: number | string };
+type SigRx = {
+  nhiCode?: string;
+  name?: string;
+  qty?: number | string;
+  days?: number | string;
+  sig?: string;
+  payMark?: string;
+  selfPay?: boolean;
+};
 
-/** Saved diagnoses and orders as the server returned them. */
+/** Saved diagnoses and orders as the server returned them; everything that changes the fee. */
 export function serverChartSig(dx: readonly SigDx[], rx: readonly SigRx[]): string {
   return JSON.stringify({
     dx: dx.map((d) => (d.nhiIcd10 || d.icd10 || d.text || "").trim()),
-    rx: rx.map((r) => `${(r.nhiCode || r.name || "").trim()}|${r.qty ?? ""}|${r.days ?? ""}`),
+    rx: rx.map((r) =>
+      [
+        (r.nhiCode || r.name || "").trim(),
+        r.qty ?? "",
+        r.days ?? "",
+        (r.sig || "").trim(),
+        r.payMark || (r.selfPay ? "\u81ea" : ""),
+      ].join("|"),
+    ),
   });
 }
 
