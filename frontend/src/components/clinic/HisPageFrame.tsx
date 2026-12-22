@@ -192,6 +192,7 @@ export function HisXpDialog({
   children,
   footer,
   width = 520,
+  closeOnBackdrop = true,
 }: {
   open: boolean;
   title: string;
@@ -199,6 +200,8 @@ export function HisXpDialog({
   children: ReactNode;
   footer?: ReactNode;
   width?: number | string;
+  /** false keeps half-typed input when the user clicks outside by accident. */
+  closeOnBackdrop?: boolean;
 }) {
   useEscLayer([{ open: true, close: onClose ?? (() => undefined) }], Boolean(open && onClose));
   if (!open) return null;
@@ -206,7 +209,7 @@ export function HisXpDialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center"
       style={{ background: "rgba(0,0,0,.35)" }}
-      onClick={onClose}
+      onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
         className="flex max-h-[90vh] flex-col overflow-hidden border-2 shadow-lg"

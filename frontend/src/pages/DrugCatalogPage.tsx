@@ -7,12 +7,15 @@ import {
   HisDataGrid,
   HisField,
   HisPageFrame,
+  HisBtn,
+  HisXpDialog,
   hisInputClass,
   hisTextareaClass,
 } from "@/components/clinic/HisPageFrame";
 import { HIS, HIS_FBAR_COLORS } from "@/lib/hisTheme";
 import { useEscLayer } from "@/hooks/useEscLayer";
 import { request } from "@/api/clinicApi";
+import type { CatalogDrug } from "@/types/clinicCatalog";
 
 type PackItem = {
   nhiCode: string;
@@ -26,6 +29,12 @@ type PackItem = {
 };
 
 const NHI_DRUG_CODE = /^[A-Z][A-Z0-9]{9}$/;
+
+/** Category tab for rows whose 診療類別 is blank. */
+const UNCATEGORIZED = "__none__";
+
+const catOf = (d: CatalogDrug) => String(d.cast || "").trim();
+const isIndexed = (d: CatalogDrug) => String(d.indexFlag || "").toUpperCase() === "Y";
 
 type DrugForm = {
   drugNo: string;
@@ -240,10 +249,16 @@ export function DrugCatalogPage() {
   const packCodeRef = useRef("");
   const [packHits, setPackHits] = useState<PackItem[]>([]);
   const [packSearchNote, setPackSearchNote] = useState("");
+  const [packQuery, setPackQuery] = useState("");
+  const packSearchRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  const editBackupRef = useRef<{ form: DrugForm; selectedCode: string | null } | null>(null);
+  const [catFilter, setCatFilter] = useState("");
+  const [onlyIndexed, setOnlyIndexed] = useState(false);
 
   useEffect(() => {
-    const q = search.trim();
-    if (q.length < 2) {
+    const q = packQuery.trim();
+    if (!adding || q.length < 2) {
       setPackHits([]);
       setPackSearchNote("");
       return;
@@ -271,14 +286,19 @@ export function DrugCatalogPage() {
       cancel = true;
       clearTimeout(timer);
     };
-  }, [search]);
+  }, [packQuery, adding]);
 
   const addFromPack = (item: PackItem) => {
     const code = item.nhiCode.trim().toUpperCase();
     const existing = catalog.drugs.find((d) => String(d.nhiCode || "").trim().toUpperCase() === code);
     if (existing) {
+      editBackupRef.current = null;
+      setAdding(false);
+      setCatFilter("");
+      setOnlyIndexed(false);
+      setSearch("");
       loadDrug(existing);
-      setNotice("這個健保碼院內已經有了，已帶出原本那筆。");
+      setNotice("這個健保碼院內已經有了，已關掉新增、帶出原本那筆。");
       return;
     }
     packCodeRef.current = code;
@@ -293,7 +313,7 @@ export function DrugCatalogPage() {
       totalPrice: item.unitPrice != null ? String(item.unitPrice) : "",
     });
     setNotice(
-      "從健保藥檔帶入新藥：請補上簡稱、用法，按 F9 存檔。",
+      "已從健保藥檔帶入：請補上簡稱、用法、診療類別，再按「存檔為新的一筆」。",
     );
   };
 
@@ -357,7 +377,38 @@ export function DrugCatalogPage() {
 
   useEscLayer([{ open: true, close: () => navigate("/") }]);
 
+  const catTabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of catalog.drugs) {
+      if (onlyIndexed && !isIndexed(d)) continue;
+      const c = catOf(d);
+      counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    let total = 0;
+    counts.forEach((n) => {
+      total += n;
+    });
+    const others = Array.from(counts.keys())
+      .filter((c) => c && !CLINIC_CAT_OPTIONS.includes(c))
+      .sort();
+    const tabs: Array<{ value: string; label: string; count: number }> = [
+      { value: "", label: "全部", count: total },
+    ];
+    for (const c of [...CLINIC_CAT_OPTIONS, ...others]) {
+      const n = counts.get(c);
+      if (n) tabs.push({ value: c, label: c, count: n });
+    }
+    const blank = counts.get("");
+    if (blank) tabs.push({ value: UNCATEGORIZED, label: "未分類", count: blank });
+    return tabs;
+  }, [catalog.drugs, onlyIndexed]);
+
   const filtered = catalog.drugs.filter((d) => {
+    if (onlyIndexed && !isIndexed(d)) return false;
+    if (catFilter) {
+      const c = catOf(d);
+      if (catFilter === UNCATEGORIZED ? c !== "" : c !== catFilter) return false;
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return [d.alias, d.shortName, d.customName, d.name, d.nhiCode, d.generic, d.drugNo]
@@ -442,10 +493,27 @@ export function DrugCatalogPage() {
   }, [catalog.drugs.length]);
 
   const onNew = () => {
+    if (adding) return;
+    editBackupRef.current = { form, selectedCode };
     packCodeRef.current = "";
     setSelectedCode(null);
     setForm(emptyForm());
-    setNotice("\u65b0\u589e\u6a21\u5f0f\uff1a\u586b\u5beb\u5f8c\u6309 F9 \u5b58\u6a94");
+    setPackQuery("");
+    setAdding(true);
+    setNotice(
+      "\u65b0\u589e\uff1a\u5de6\u908a\u641c\u5065\u4fdd\u85e5\u54c1\u9ede\u4e00\u4e0b\u5e36\u5165\uff0c\u6216\u76f4\u63a5\u624b\u586b\uff1b\u586b\u597d\u6309\u300c\u5b58\u6a94\u70ba\u65b0\u7684\u4e00\u7b46\u300d\u3002",
+    );
+    setTimeout(() => packSearchRef.current?.focus(), 0);
+  };
+
+  const cancelAdd = () => {
+    const backup = editBackupRef.current;
+    editBackupRef.current = null;
+    setAdding(false);
+    packCodeRef.current = backup ? backup.form.nhiCode.trim().toUpperCase() : "";
+    setSelectedCode(backup?.selectedCode ?? null);
+    setForm(backup?.form ?? emptyForm());
+    setNotice("\u5df2\u53d6\u6d88\u65b0\u589e\u3002");
   };
 
   const onFilter = () => {
@@ -460,6 +528,10 @@ export function DrugCatalogPage() {
       return;
     }
     const num = (raw: string) => (raw.trim() === "" ? null : Number(raw));
+    if (adding && catalog.drugs.some((d) => (d.drugNo || d.alias || d.name || d.nhiCode) === drugNo)) {
+      setNotice(`院內已經有代碼 ${drugNo} 的藥，請換一個簡稱，或取消後回去修改那一筆。`);
+      return;
+    }
     const existing =
       (selectedCode && catalog.drugs.find((d) => keyOfDrug(d) === selectedCode)) ||
       catalog.drugs.find((d) => (d.drugNo || d.alias || d.name || d.nhiCode) === drugNo) ||
@@ -521,6 +593,12 @@ export function DrugCatalogPage() {
       };
       await upsertDrug(saved);
       setSelectedCode(keyOfDrug(saved));
+      if (adding) {
+        editBackupRef.current = null;
+        setAdding(false);
+        setCatFilter("");
+        setSearch("");
+      }
       setNotice("\u85e5\u54c1\u5df2\u5b58\u5165\u9662\u6240\u76ee\u9304\u8986\u5beb\uff08\u5f71\u5b50\u5eab\uff09\u3002");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "\u5b58\u6a94\u5931\u6557");
@@ -549,41 +627,7 @@ export function DrugCatalogPage() {
     }
   };
 
-  return (
-    <HisPageFrame
-      title={"4 \u85e5\u54c1\u8cc7\u6599"}
-      notice={notice}
-      onEsc={() => navigate("/")}
-      footer={
-        <HisCatalogFBar
-          items={[
-            { key: "F2", label: "\u65b0\u589e", color: HIS_FBAR_COLORS.F2, onClick: onNew },
-            {
-              key: "F3",
-              label: "\u4fee\u6539",
-              color: HIS_FBAR_COLORS.F3,
-              onClick: () => {
-                const d = catalog.drugs.find((x) => keyOfDrug(x) === selectedCode);
-                if (!d) {
-                  setNotice("\u8acb\u5148\u5728\u53f3\u5074\u9078\u4e00\u7b46");
-                  return;
-                }
-                loadDrug(d);
-                setNotice("\u4fee\u6539\u6a21\u5f0f\uff1a\u7de8\u8f2f\u5f8c\u6309 F9 \u5b58\u6a94");
-              },
-            },
-            { key: "F4", label: "\u7be9\u9078", color: HIS_FBAR_COLORS.F4, onClick: onFilter },
-            { key: "F5", label: "\u522a\u9664", color: HIS_FBAR_COLORS.F5, onClick: () => void onDelete(), disabled: busy },
-            { key: "F9", label: "\u5b58\u6a94", color: HIS_FBAR_COLORS.F9, onClick: () => void saveEdit(), disabled: busy },
-            { key: "Esc", label: "\u96e2\u958b", color: HIS_FBAR_COLORS.Esc, onClick: () => navigate("/") },
-          ]}
-        />
-      }
-    >
-      <HisCatalogSplit
-        formWidth="65%"
-        form={
-        <div className="flex min-h-0 flex-col overflow-auto">
+  const formFields = (
         <div className="flex flex-col gap-0.5 p-0.5">
           <p className="px-1 leading-snug text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>
             {"\u9078\u7528\u586b Y \u624d\u6703\u9032\u770b\u8a3a\u958b\u85e5\u3002\u6e05\u55ae\u88e1\u5df2\u6709\u7684\uff0c\u627e\u5230\u5f8c\u6539\u6210 Y \u518d\u5b58\u6a94\u3002\u65b0\u589e\u5065\u4fdd\u85e5\uff1a\u586b\u7c21\u7a31\u3001\u81ea\u5b9a\u540d\u7a31\u3001\u5065\u4fdd\u78bc\uff0c\u81ea\u8cbb\u7559\u767d\u3002\u65b0\u589e\u81ea\u8cbb\u85e5\uff1a\u81ea\u8cbb\u586b\u300c\u81ea\u300d\u4e26\u586b\u81ea\u8cbb\u91d1\u984d\u3002"}
@@ -787,7 +831,80 @@ export function DrugCatalogPage() {
             />
           </HisField>
         </div>
-        </div>
+  );
+
+  const extraFields = (
+    <>
+      <HisField label="雲端查詢類別">
+        <input className={hisInputClass} value={form.cloudCat} onChange={(e) => setForm({ ...form, cloudCat: e.target.value })} />
+      </HisField>
+      <HisField label="當月最大用量">
+        <input className={`${hisInputClass} font-mono`} value={form.maxMonth} onChange={(e) => setForm({ ...form, maxMonth: e.target.value })} />
+      </HisField>
+      <div className="grid grid-cols-2 gap-1">
+        <HisField label="有效日">
+          <input className={hisInputClass} value={form.expiry} onChange={(e) => setForm({ ...form, expiry: e.target.value })} />
+        </HisField>
+        <HisField label="警告日">
+          <input className={hisInputClass} value={form.warnDate} onChange={(e) => setForm({ ...form, warnDate: e.target.value })} />
+        </HisField>
+      </div>
+    </>
+  );
+
+  const editing = selectedCode ? catalog.drugs.find((d) => keyOfDrug(d) === selectedCode) : undefined;
+
+  return (
+    <HisPageFrame
+      title={"4 藥品資料"}
+      notice={notice}
+      onEsc={() => navigate("/")}
+      footer={
+        <HisCatalogFBar
+          items={[
+            { key: "F2", label: "新增", color: HIS_FBAR_COLORS.F2, onClick: onNew },
+            {
+              key: "F3",
+              label: "修改",
+              color: HIS_FBAR_COLORS.F3,
+              onClick: () => {
+                const d = catalog.drugs.find((x) => keyOfDrug(x) === selectedCode);
+                if (!d) {
+                  setNotice("請先在右側選一筆");
+                  return;
+                }
+                loadDrug(d);
+                setNotice("修改模式：編輯後按 F9 存檔");
+              },
+            },
+            { key: "F4", label: "篩選", color: HIS_FBAR_COLORS.F4, onClick: onFilter },
+            { key: "F5", label: "刪除", color: HIS_FBAR_COLORS.F5, onClick: () => void onDelete(), disabled: busy || adding },
+            { key: "F9", label: "存檔", color: HIS_FBAR_COLORS.F9, onClick: () => void saveEdit(), disabled: busy },
+            { key: "Esc", label: "離開", color: HIS_FBAR_COLORS.Esc, onClick: () => navigate("/") },
+          ]}
+        />
+      }
+    >
+      <HisCatalogSplit
+        formWidth="65%"
+        form={
+          adding ? (
+            <p className="p-2 text-[#404040]" style={{ fontSize: HIS.fs.secondary }}>
+              {"正在新增…（在子視窗裡存檔或取消）"}
+            </p>
+          ) : (
+            <div className="flex min-h-0 flex-col overflow-auto">
+              <div
+                className="mx-0.5 mt-0.5 border px-1 py-0.5 font-bold"
+                style={{ borderColor: HIS.chromeBorder, background: "#DCE6F4", fontSize: HIS.fs.secondary }}
+              >
+                {editing
+                  ? `修改：${editing.alias || editing.shortName || editing.drugNo || ""}　${editing.customName || editing.name || ""}`
+                  : "未選取：從右側點一筆修改，或按 F2 新增"}
+              </div>
+              {formFields}
+            </div>
+          )
         }
         list={
           <>
@@ -803,51 +920,35 @@ export function DrugCatalogPage() {
               className={hisInputClass}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={"\u85e5\u540d / \u5065\u4fdd\u78bc / \u5546\u54c1\u540d"}
+              placeholder={"\u9662\u5167\uff1a\u85e5\u540d / \u5065\u4fdd\u78bc / \u5546\u54c1\u540d"}
             />
             <span className="shrink-0 font-mono text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>{displayList.length}</span>
           </div>
         )}
-        {filterOpen && search.trim().length >= 2 && (packHits.length > 0 || packSearchNote) ? (
-          <div
-            className="flex max-h-[40%] shrink-0 flex-col border-b"
-            style={{ borderColor: HIS.chromeBorder, background: "#fffbe6" }}
-          >
-            <div className="shrink-0 px-1 py-0.5 font-bold" style={{ fontSize: HIS.fs.secondary }}>
-              {"健保藥檔（點一下帶入新增）"}
-              <span className="ml-1 font-mono font-normal text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>
-                {packHits.length >= 50 ? "50+" : packHits.length}
-              </span>
-            </div>
-            {packSearchNote ? (
-              <p className="px-1 pb-1 text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>{packSearchNote}</p>
-            ) : (
-              <ul className="min-h-0 overflow-y-auto">
-                {packHits.map((item) => {
-                  const inClinic = clinicCodes.has(item.nhiCode.toUpperCase());
-                  return (
-                    <li key={item.nhiCode}>
-                      <button
-                        type="button"
-                        className="block w-full border-t px-1 py-0.5 text-left hover:bg-[#ffe9a8]"
-                        style={{ borderColor: HIS.chromeBorder, fontSize: HIS.fs.tertiary }}
-                        onClick={() => addFromPack(item)}
-                        title={[item.nameZh, item.ingredient, item.manufacturer].filter(Boolean).join(" / ")}
-                      >
-                        <span className="font-mono">{item.nhiCode}</span>{" "}
-                        <span>{item.nameEn || item.nameZh}</span>
-                        <span className="ml-1 font-mono text-[#404040]">
-                          {item.unitPrice != null ? item.unitPrice : ""}
-                        </span>
-                        {inClinic ? <span className="ml-1 text-[#2f6f2f]">{"院內已有"}</span> : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        ) : null}
+        <div
+          className="flex shrink-0 flex-wrap items-center gap-0.5 border-b px-1 py-0.5"
+          style={{ borderColor: HIS.chromeBorder, background: HIS.chrome, fontSize: HIS.fs.tertiary }}
+        >
+          {catTabs.map((tab) => (
+            <button
+              key={tab.value || "all"}
+              type="button"
+              className="border px-1 leading-tight"
+              style={{
+                borderColor: "#808080",
+                background: catFilter === tab.value ? "#000080" : "#FFFFFF",
+                color: catFilter === tab.value ? "#FFFFFF" : "#000000",
+              }}
+              onClick={() => setCatFilter(tab.value)}
+            >
+              {`${tab.label} ${tab.count}`}
+            </button>
+          ))}
+          <label className="ml-1 flex items-center gap-0.5">
+            <input type="checkbox" checked={onlyIndexed} onChange={(e) => setOnlyIndexed(e.target.checked)} />
+            {"只看選用 Y"}
+          </label>
+        </div>
         <HisDataGrid
           columns={[
             { key: "alias", label: "\u85e5\u54c1\u7c21\u7a31", width: "5.5rem", mono: true },
@@ -867,20 +968,7 @@ export function DrugCatalogPage() {
           }
         />
         <div className="shrink-0 space-y-0.5 border-t p-1" style={{ borderColor: HIS.chromeBorder, background: HIS.chrome }}>
-          <HisField label="雲端查詢類別">
-            <input className={hisInputClass} value={form.cloudCat} onChange={(e) => setForm({ ...form, cloudCat: e.target.value })} />
-          </HisField>
-          <HisField label="當月最大用量">
-            <input className={`${hisInputClass} font-mono`} value={form.maxMonth} onChange={(e) => setForm({ ...form, maxMonth: e.target.value })} />
-          </HisField>
-          <div className="grid grid-cols-2 gap-1">
-            <HisField label="有效日">
-              <input className={hisInputClass} value={form.expiry} onChange={(e) => setForm({ ...form, expiry: e.target.value })} />
-            </HisField>
-            <HisField label="警告日">
-              <input className={hisInputClass} value={form.warnDate} onChange={(e) => setForm({ ...form, warnDate: e.target.value })} />
-            </HisField>
-          </div>
+          {adding ? null : extraFields}
           {loaded ? (
             <p className="pt-0.5 font-mono text-[10px] text-[#404040]">
               {`藥品 ${catalog.drugs.length} / 病名 ${catalog.diagnoses.length} / 藥組 ${catalog.packages.length}`}
@@ -890,6 +978,94 @@ export function DrugCatalogPage() {
           </>
         }
       />
+      <HisXpDialog
+        open={adding}
+        title={"新增藥品／處置"}
+        onClose={cancelAdd}
+        width="min(1180px, 96vw)"
+        closeOnBackdrop={false}
+        footer={
+          <>
+            <HisBtn onClick={cancelAdd} disabled={busy}>
+              {"取消"}
+            </HisBtn>
+            <HisBtn primary onClick={() => void saveEdit()} disabled={busy}>
+              {"存檔為新的一筆"}
+            </HisBtn>
+          </>
+        }
+      >
+        <div className="flex min-h-0 gap-2" style={{ height: "min(78vh, 760px)" }}>
+          <div className="flex w-[38%] min-w-0 shrink-0 flex-col border" style={{ borderColor: HIS.chromeBorder, background: "#FFFFFF" }}>
+            <div className="shrink-0 border-b p-1" style={{ borderColor: HIS.chromeBorder, background: "#FFFBE6" }}>
+              <div className="mb-0.5 font-bold" style={{ fontSize: HIS.fs.secondary }}>
+                {"搜尋全部健保藥品"}
+              </div>
+              <input
+                ref={packSearchRef}
+                type="search"
+                className={hisInputClass}
+                style={{ height: HIS.row.formField }}
+                value={packQuery}
+                onChange={(e) => setPackQuery(e.target.value)}
+                placeholder={"健保碼 / 英文名 / 中文名 / 成分 / 藥廠"}
+              />
+              <p className="mt-0.5 text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>
+                {packSearchNote ||
+                  (packHits.length
+                    ? `找到 ${packHits.length >= 50 ? "50+" : packHits.length} 筆，點一下帶入右邊表單。`
+                    : "打 2 個字以上開始找。自費藥或處置目前請直接在右邊手動填。")}
+              </p>
+            </div>
+            <ul className="min-h-0 flex-1 overflow-y-auto">
+              {packHits.map((item) => {
+                const inClinic = clinicCodes.has(item.nhiCode.toUpperCase());
+                const picked = form.nhiCode.trim().toUpperCase() === item.nhiCode.toUpperCase();
+                return (
+                  <li key={item.nhiCode}>
+                    <button
+                      type="button"
+                      className="block w-full border-b px-1 py-0.5 text-left hover:bg-[#ffe9a8]"
+                      style={{
+                        borderColor: "#E0E0E0",
+                        fontSize: HIS.fs.tertiary,
+                        background: picked ? HIS.rowSelected : undefined,
+                      }}
+                      onClick={() => addFromPack(item)}
+                      title={[item.nameZh, item.ingredient, item.manufacturer].filter(Boolean).join(" / ")}
+                    >
+                      <span className="font-mono">{item.nhiCode}</span>{" "}
+                      <span className="font-bold">{item.nameEn || item.nameZh}</span>
+                      <span className="ml-1 font-mono text-[#404040]">
+                        {item.unitPrice != null ? item.unitPrice : ""}
+                      </span>
+                      {inClinic ? <span className="ml-1 text-[#2f6f2f]">{"院內已有"}</span> : null}
+                      {item.nameZh && item.nameEn ? (
+                        <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[#404040]">{item.nameZh}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto border" style={{ borderColor: HIS.chromeBorder, background: "#EEF6E8" }}>
+            <div
+              className="mx-0.5 mt-0.5 border px-1 py-0.5 font-bold"
+              style={{ borderColor: HIS.chromeBorder, background: "#C8E6C0", fontSize: HIS.fs.secondary }}
+            >
+              {"新增中：還沒存進院內藥檔"}
+            </div>
+            {notice ? (
+              <p className="mx-0.5 mt-0.5 bg-[#FFFFCC] px-1" style={{ fontSize: HIS.fs.tertiary }}>
+                {notice}
+              </p>
+            ) : null}
+            {formFields}
+            <div className="space-y-0.5 p-0.5">{extraFields}</div>
+          </div>
+        </div>
+      </HisXpDialog>
     </HisPageFrame>
   );
 }
