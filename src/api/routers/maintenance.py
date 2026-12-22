@@ -102,6 +102,20 @@ def drug_pack_item(
     return found
 
 
+@router.get("/drug-pack/search", summary="Search the whole installed NHI drug catalog by code, name or ingredient")
+def drug_pack_search(
+    q: str = Query(..., min_length=2, max_length=60),
+    date: str = Query("", max_length=10, description="YYYY-MM-DD; today when empty"),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict:
+    from datetime import date as _date
+
+    from src.spoke.drug_price import search_drugs
+
+    items = search_drugs(q, date or _date.today().isoformat(), limit=limit)
+    return {"items": items}
+
+
 class DrugPackActiveBody(BaseModel):
     version: str = Field(min_length=1, max_length=80)
     active: bool

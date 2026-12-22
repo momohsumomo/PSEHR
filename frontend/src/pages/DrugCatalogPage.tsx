@@ -238,6 +238,69 @@ export function DrugCatalogPage() {
   const [busy, setBusy] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
   const packCodeRef = useRef("");
+  const [packHits, setPackHits] = useState<PackItem[]>([]);
+  const [packSearchNote, setPackSearchNote] = useState("");
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) {
+      setPackHits([]);
+      setPackSearchNote("");
+      return;
+    }
+    let cancel = false;
+    const timer = setTimeout(() => {
+      request<{ items: PackItem[] }>(`/maintenance/drug-pack/search?q=${encodeURIComponent(q)}&limit=50`)
+        .then((body) => {
+          if (cancel) return;
+          const items = body.items || [];
+          setPackHits(items);
+          setPackSearchNote(
+            items.length
+              ? ""
+              : "健保藥檔裡沒有符合的藥（或主機還沒裝過藥價包）。",
+          );
+        })
+        .catch(() => {
+          if (cancel) return;
+          setPackHits([]);
+          setPackSearchNote("健保藥檔查不到，請稍後再試。");
+        });
+    }, 300);
+    return () => {
+      cancel = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
+
+  const addFromPack = (item: PackItem) => {
+    const code = item.nhiCode.trim().toUpperCase();
+    const existing = catalog.drugs.find((d) => String(d.nhiCode || "").trim().toUpperCase() === code);
+    if (existing) {
+      loadDrug(existing);
+      setNotice("這個健保碼院內已經有了，已帶出原本那筆。");
+      return;
+    }
+    packCodeRef.current = code;
+    setSelectedCode(null);
+    setForm({
+      ...emptyForm(),
+      nhiCode: code,
+      tradeName: item.nameEn || item.nameZh || "",
+      generic: item.ingredient || "",
+      drugType: item.form || "",
+      maker: item.manufacturer || "",
+      totalPrice: item.unitPrice != null ? String(item.unitPrice) : "",
+    });
+    setNotice(
+      "從健保藥檔帶入新藥：請補上簡稱、用法，按 F9 存檔。",
+    );
+  };
+
+  const clinicCodes = useMemo(
+    () => new Set(catalog.drugs.map((d) => String(d.nhiCode || "").trim().toUpperCase()).filter(Boolean)),
+    [catalog.drugs],
+  );
 
   const fillFromPack = async (raw: string) => {
     const code = raw.trim().toUpperCase();
@@ -745,6 +808,46 @@ export function DrugCatalogPage() {
             <span className="shrink-0 font-mono text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>{displayList.length}</span>
           </div>
         )}
+        {filterOpen && search.trim().length >= 2 && (packHits.length > 0 || packSearchNote) ? (
+          <div
+            className="flex max-h-[40%] shrink-0 flex-col border-b"
+            style={{ borderColor: HIS.chromeBorder, background: "#fffbe6" }}
+          >
+            <div className="shrink-0 px-1 py-0.5 font-bold" style={{ fontSize: HIS.fs.secondary }}>
+              {"健保藥檔（點一下帶入新增）"}
+              <span className="ml-1 font-mono font-normal text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>
+                {packHits.length >= 50 ? "50+" : packHits.length}
+              </span>
+            </div>
+            {packSearchNote ? (
+              <p className="px-1 pb-1 text-[#404040]" style={{ fontSize: HIS.fs.tertiary }}>{packSearchNote}</p>
+            ) : (
+              <ul className="min-h-0 overflow-y-auto">
+                {packHits.map((item) => {
+                  const inClinic = clinicCodes.has(item.nhiCode.toUpperCase());
+                  return (
+                    <li key={item.nhiCode}>
+                      <button
+                        type="button"
+                        className="block w-full border-t px-1 py-0.5 text-left hover:bg-[#ffe9a8]"
+                        style={{ borderColor: HIS.chromeBorder, fontSize: HIS.fs.tertiary }}
+                        onClick={() => addFromPack(item)}
+                        title={[item.nameZh, item.ingredient, item.manufacturer].filter(Boolean).join(" / ")}
+                      >
+                        <span className="font-mono">{item.nhiCode}</span>{" "}
+                        <span>{item.nameEn || item.nameZh}</span>
+                        <span className="ml-1 font-mono text-[#404040]">
+                          {item.unitPrice != null ? item.unitPrice : ""}
+                        </span>
+                        {inClinic ? <span className="ml-1 text-[#2f6f2f]">{"院內已有"}</span> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
         <HisDataGrid
           columns={[
             { key: "alias", label: "\u85e5\u54c1\u7c21\u7a31", width: "5.5rem", mono: true },

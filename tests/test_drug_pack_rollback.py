@@ -113,6 +113,26 @@ class RollbackTest(unittest.TestCase):
         self.assertIsNone(drug_item("AC12345100", "2025-12-31", pack_store=self.store)["unitPrice"])
         self.assertIsNone(drug_item("ZZ00000000", "2026-11-25", pack_store=self.store))
 
+    def test_search_finds_by_name_and_skips_withdrawn(self) -> None:
+        from src.spoke.drug_price import search_drugs
+
+        drugs = [
+            {**row("AC11111100", 2.0, "2026-01-01"), "nameEn": "PANADOL TABLETS", "ingredient": "ACETAMINOPHEN"},
+            {**row("BC22222100", 3.0, "2026-01-01"), "nameEn": "SCANOL TABLETS", "ingredient": "ACETAMINOPHEN"},
+            {**row("AC33333100", 5.0, "2020-01-01", "2025-12-31"), "nameEn": "OLD ACETAMINOPHEN"},
+            {**row("AC44444100", 7.0, "2026-01-01"), "nameEn": "AMOXICILLIN", "nameZh": "安莫"},
+        ]
+        self.store.install_package(pack("2026.11.0", drugs, "2026-11-01"))
+        day = "2026-11-25"
+        codes = [d["nhiCode"] for d in search_drugs("acetaminophen", day, pack_store=self.store)]
+        self.assertEqual(codes, ["AC11111100", "BC22222100"])
+        codes = [d["nhiCode"] for d in search_drugs("scanol tab", day, pack_store=self.store)]
+        self.assertEqual(codes, ["BC22222100"])
+        hit = search_drugs("安莫", day, pack_store=self.store)[0]
+        self.assertEqual((hit["nhiCode"], hit["unitPrice"]), ("AC44444100", 7.0))
+        self.assertEqual(search_drugs("bc222", day, pack_store=self.store)[0]["nhiCode"], "BC22222100")
+        self.assertEqual(search_drugs("  ", day, pack_store=self.store), [])
+
     def test_cannot_stop_the_only_version(self) -> None:
         self.store.install_package(pack("2026.10.0", [row("A1", 10.0, "2026-01-01")]))
         with self.assertRaises(ValueError):
