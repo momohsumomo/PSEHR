@@ -14,6 +14,7 @@ from src.spoke.pack_store import PackStore
 _INDEX: dict[str, dict[str, list[dict[str, Any]]]] = {}
 _PACK: dict[str, dict[str, Any]] = {}
 _READY: dict[str, str] = {}
+_SEARCH: dict[str, list[tuple[str, str, dict[str, Any]]]] = {}
 
 
 def _row_price(row: dict[str, Any]) -> float | None:
@@ -91,6 +92,7 @@ def clear_price_cache() -> None:
     _INDEX.clear()
     _PACK.clear()
     _READY.clear()
+    _SEARCH.clear()
 
 
 def drug_facts(nhi_code: str, *, pack_store: PackStore | None = None) -> dict[str, str]:
@@ -135,6 +137,75 @@ def drug_item(nhi_code: str, target_date: str, *, pack_store: PackStore | None =
         "form": str(row.get("form") or "").strip(),
         "manufacturer": str(row.get("manufacturer") or "").strip(),
     }
+
+
+def _search_rows(pack: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    """(code, lowercase text to match, every price row) per code, built once per edition."""
+    version = str(pack.get("version") or "")
+    cached = _SEARCH.get(version)
+    if cached is not None:
+        return cached
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    for code, rows in _index(pack).items():
+        latest = max(rows, key=lambda r: str(r.get("startDate") or ""))
+        text = " ".join(
+            str(latest.get(k) or "") for k in ("nameEn", "nameZh", "ingredient", "manufacturer")
+        )
+        out.append((code, f"{code} {text}".lower(), {"rows": rows, "latest": latest}))
+    out.sort(key=lambda item: item[0])
+    _SEARCH[version] = out
+    return out
+
+
+def search_drugs(
+    query: str,
+    target_date: str,
+    *,
+    limit: int = 50,
+    pack_store: PackStore | None = None,
+) -> list[dict[str, Any]]:
+    """Find drugs in the whole installed NHI catalog by code, name, ingredient or maker.
+
+    Every space-separated word must appear. Only drugs with a price in force on
+    target_date are returned, so withdrawn codes do not crowd the list.
+    """
+    words = [w for w in (query or "").lower().split() if w]
+    day = (target_date or "")[:10]
+    if not words or not day:
+        return []
+    pack = _catalog(pack_store or PackStore())
+    if not pack:
+        return []
+    version = pack.get("version") or (pack.get("payload") or {}).get("version")
+    first = words[0]
+    hits: list[tuple[int, dict[str, Any]]] = []
+    for code, text, entry in _search_rows(pack):
+        if not all(w in text for w in words):
+            continue
+        best = _covering(entry["rows"], day)
+        if best is None:
+            continue
+        row = entry["latest"]
+        name_en = str(row.get("nameEn") or "").strip()
+        rank = 0 if code.lower().startswith(first) else 1 if name_en.lower().startswith(first) else 2
+        hits.append(
+            (
+                rank,
+                {
+                    "nhiCode": code,
+                    "unitPrice": _row_price(best),
+                    "priceDate": day,
+                    "packVersion": version,
+                    "nameEn": name_en,
+                    "nameZh": str(row.get("nameZh") or row.get("display") or "").strip(),
+                    "ingredient": str(row.get("ingredient") or "").strip(),
+                    "form": str(row.get("form") or "").strip(),
+                    "manufacturer": str(row.get("manufacturer") or "").strip(),
+                },
+            )
+        )
+    hits.sort(key=lambda h: (h[0], h[1]["nameEn"].lower(), h[1]["nhiCode"]))
+    return [item for _, item in hits[: max(1, limit)]]
 
 
 def lookup_drug_price(
