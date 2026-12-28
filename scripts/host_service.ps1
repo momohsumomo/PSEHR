@@ -105,6 +105,28 @@ function Test-ApiWaiting {
 function Start-Ui {
   if (Test-Listen 3010) { return }
   $fe = Join-Path $Root "frontend"
+  $uiLog = Join-Path $Log "ui.log"
+  $index = Join-Path $fe "dist\index.html"
+  $built = $true
+  if (-not (Test-Path -LiteralPath $index)) {
+    Add-Content -Path $uiLog -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + " vite build") -Encoding ASCII
+    try {
+      Push-Location $fe
+      & cmd.exe /c "set VITE_ENABLE_API=true&& set VITE_API_BASE=/api&& npx vite build >> `"$uiLog`" 2>&1"
+      if ($LASTEXITCODE -ne 0) { $built = $false; Write-HostLog ("ui build exit " + $LASTEXITCODE) }
+    } catch {
+      $built = $false
+      Write-HostLog ("ui build " + $_.Exception.Message)
+    } finally {
+      Pop-Location
+    }
+  }
+  if ($built -and (Test-Path -LiteralPath $index)) {
+    Add-Content -Path $uiLog -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + " vite preview") -Encoding ASCII
+    Start-HiddenCmd $fe "npx vite preview --host 0.0.0.0 --port 3010 --strictPort" "ui.log"
+    return
+  }
+  Write-HostLog "ui fallback dev"
   Start-HiddenCmd $fe "set VITE_ENABLE_API=true&& set VITE_API_BASE=/api&& npm run dev -- --host 0.0.0.0 --port 3010 --strictPort" "ui.log"
 }
 
