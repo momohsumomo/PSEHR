@@ -108,6 +108,12 @@ function Start-Ui {
   $uiLog = Join-Path $Log "ui.log"
   $index = Join-Path $fe "dist\index.html"
   $built = $true
+  $stamp = Join-Path $Root "program.json"
+  if ((Test-Path -LiteralPath $index) -and (Test-Path -LiteralPath $stamp) -and
+      ((Get-Item -LiteralPath $stamp).LastWriteTime -gt (Get-Item -LiteralPath $index).LastWriteTime)) {
+    Write-HostLog "ui dist older than program"
+    Remove-Item -LiteralPath (Join-Path $fe "dist") -Recurse -Force -ErrorAction SilentlyContinue
+  }
   if (-not (Test-Path -LiteralPath $index)) {
     Add-Content -Path $uiLog -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + " vite build") -Encoding ASCII
     try {
