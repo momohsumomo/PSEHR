@@ -129,6 +129,31 @@ class AcceptFlowTests(unittest.TestCase):
         self._cancel("e1")
         self.assertEqual(referral_desk.get_slip(first["id"])["encounterId"], "e1")
 
+    def test_pending_lookup_never_walks_all_encounters(self):
+        """Every registration asks this. It must read one person's visits, not the whole chart store."""
+        self._accept("e1")
+        seen: list[str] = []
+        with self.store._connect() as conn:
+            conn.set_trace_callback(seen.append)
+        referral_inbox.pending_incoming(PERSON)
+        with self.store._connect() as conn:
+            conn.set_trace_callback(None)
+            reads = [q for q in seen if "resource_cache" in q and q.lstrip().upper().startswith("SELECT")]
+            self.assertTrue(reads)
+            for query in reads:
+                for step in conn.execute("EXPLAIN QUERY PLAN " + query).fetchall():
+                    self.assertFalse(step[3].endswith("(resource_type=?)"), step[3])
+
+    def test_visit_on_a_chart_with_another_id_still_holds_the_notice(self):
+        with self.store._connect() as conn:
+            conn.execute("UPDATE patient_index SET id_no = 'B123456780' WHERE resource_id = 'p1'")
+        self._accept("e1")
+        self.assertEqual(self._released(), set())
+
+    def _released(self):
+        with self.store._connect() as conn:
+            return referral_inbox._released(conn, PERSON)
+
 
 class AcceptFileTests(unittest.TestCase):
     def test_accept_file_has_serial_kind_and_day(self):

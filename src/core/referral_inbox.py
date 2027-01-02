@@ -197,17 +197,23 @@ def _stored_accepted(conn, id_no: str) -> set[str]:
 def _encounter_accepted(conn, id_no: str) -> set[str]:
     if not id_no:
         return set()
+    # CROSS JOIN: start from the one patient. A plain JOIN walks every Encounter payload (20 s).
     rows = conn.execute(
         """
         SELECT rc.payload_json
         FROM patient_index pi
-        JOIN encounter_index ei ON ei.patient_id = pi.resource_id
-        JOIN resource_cache rc
+        CROSS JOIN encounter_index ei ON ei.patient_id = pi.resource_id
+        CROSS JOIN resource_cache rc
           ON rc.resource_type = 'Encounter' AND rc.resource_id = ei.resource_id
         WHERE pi.id_no = ?
         """,
         (id_no,),
     ).fetchall()
+    return _accepted_serials(rows)
+
+
+def _accepted_serials(rows) -> set[str]:
+    """Serials held by standing visits, from Encounter payload rows."""
     found: set[str] = set()
     for row in rows:
         try:
@@ -228,17 +234,32 @@ def _encounter_accepted(conn, id_no: str) -> set[str]:
     return found
 
 
-def _released(conn) -> set[str]:
-    """Notices we accepted whose visit was cancelled. Bureau status does not hide them."""
+def _released(conn, id_no: str) -> set[str]:
+    """This person's notices we accepted whose visit was cancelled. Bureau status does not hide them.
+
+    Runs on every registration, so it reads only this person's visits and the visits
+    the waiting replies point at. Serials of other people may appear; callers only
+    test this person's notices against the result.
+    """
     try:
         rows = conn.execute(
-            "SELECT serial FROM referral_slip WHERE kind = 'reply' AND status = ? AND TRIM(IFNULL(serial, '')) <> ''",
+            "SELECT serial, encounter_id FROM referral_slip WHERE kind = 'reply' AND status = ? AND TRIM(IFNULL(serial, '')) <> ''",
             (WAITING,),
         ).fetchall()
     except Exception:
         return set()
     waiting = {str(row[0]).strip() for row in rows if row[0]}
-    return waiting - set(_held_by_visits(conn))
+    if not waiting:
+        return set()
+    held = _encounter_accepted(conn, id_no)
+    for visit in {str(row[1]).strip() for row in rows if row[1]}:
+        held |= _accepted_serials(
+            conn.execute(
+                "SELECT payload_json FROM resource_cache WHERE resource_type = 'Encounter' AND resource_id = ?",
+                (visit,),
+            ).fetchall()
+        )
+    return waiting - held
 
 
 def _asks(slip: ReferralSlip, accepted: set[str], released: set[str]) -> bool:
@@ -252,7 +273,7 @@ def prompts_for(id_no: str, slips: list[ReferralSlip]) -> list[ReferralSlip]:
     patient = (id_no or "").strip().upper()
     with get_shadow_store()._connect() as conn:
         _ensure(conn)
-        released = _released(conn)
+        released = _released(conn, patient)
         if not any(_asks(row, set(), released) for row in slips):
             return []
         accepted = _stored_accepted(conn, patient) - released
@@ -290,7 +311,7 @@ def pending_list(id_no: str, hosp_id: str = "") -> list[ReferralSlip]:
         return []
     with get_shadow_store()._connect() as conn:
         _ensure(conn)
-        released = _released(conn)
+        released = _released(conn, patient)
         accepted = (_stored_accepted(conn, patient) - released) | _encounter_accepted(conn, patient)
         rows = conn.execute(
             """

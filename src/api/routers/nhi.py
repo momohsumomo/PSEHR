@@ -1412,10 +1412,10 @@ def card_hc_content_update(body: NhiHcUpdateRequest) -> dict[str, Any]:
     summary="期限內還沒退的押單",
 )
 def list_open_deposits_api(idNo: str = Query(..., min_length=10, max_length=10)) -> dict[str, Any]:
-    from src.claims.deposit_refund import list_open_deposits
+    from src.claims.deposit_refund import list_open_deposits, open_since
 
-    items = list_open_deposits(get_shadow_store(), idNo)
-    return {"items": items}
+    store = get_shadow_store()
+    return {"items": list_open_deposits(store, idNo), "since": open_since(store).isoformat()}
 
 
 @router.post(

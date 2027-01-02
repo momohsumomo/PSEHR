@@ -9,7 +9,7 @@ and does not convert an overdue deposit to self-pay.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from src.core.encounter_extensions import attach_reg_extension, extract_reg_meta
@@ -34,30 +34,47 @@ def refundable_visit(visit_iso: str, today: date) -> bool:
     return visit <= today
 
 
+def open_since(store: Any, today: date | None = None) -> date:
+    """First visit day still worth a refund: this month, plus last month until its claim file is made.
+
+    The bureau upload is done by hand, so the file made here is the only sign that a month went out.
+    """
+    from src.claims import export_log
+
+    first = (today or date.today()).replace(day=1)
+    previous = (first - timedelta(days=1)).replace(day=1)
+    if export_log.has_songhe(export_log.load(store, previous.isoformat()[:7])):
+        return first
+    return previous
+
+
 def list_open_deposits(store: Any, id_no: str, today: date | None = None) -> list[dict[str, Any]]:
     """Unrefunded deposits for this id within the window. No sequence yet."""
     key = (id_no or "").strip().upper()
     if len(key) != 10:
         return []
     day = today or date.today()
+    start = open_since(store, day).isoformat()
     end = day.isoformat()
     with store._connect() as conn:
+        # CROSS JOIN: start from the one patient. A plain JOIN walks every Encounter payload (17 s).
         rows = conn.execute(
             """
             SELECT ei.resource_id, ei.encounter_date, ei.queue_number, ei.fee_deposit,
                    ei.queue_status, pi.family_name, pi.given_name, pi.medical_no,
                    rc.payload_json
-            FROM encounter_index ei
-            JOIN patient_index pi ON pi.resource_id = ei.patient_id
-            JOIN resource_cache rc
+            FROM patient_index pi
+            CROSS JOIN encounter_index ei ON ei.patient_id = pi.resource_id
+            CROSS JOIN resource_cache rc
               ON rc.resource_type = 'Encounter' AND rc.resource_id = ei.resource_id
             WHERE upper(pi.id_no) = ?
+              AND ei.encounter_date >= ?
               AND ei.encounter_date <= ?
               AND ei.queue_status != 'cancelled'
               AND ei.fee_deposit > 0
             ORDER BY ei.encounter_date DESC, ei.queue_number ASC
             """,
-            (key, end),
+            (key, start, end),
         ).fetchall()
     out: list[dict[str, Any]] = []
     for row in rows:

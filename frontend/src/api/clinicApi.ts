@@ -891,7 +891,7 @@ export type OpenDeposit = {
   chartNo: string;
 };
 
-export async function fetchOpenDeposits(idNo: string): Promise<{ items: OpenDeposit[] }> {
+export async function fetchOpenDeposits(idNo: string): Promise<{ items: OpenDeposit[]; since?: string }> {
   const q = new URLSearchParams({ idNo });
   return request(`/nhi/v1/deposits/open?${q.toString()}`);
 }

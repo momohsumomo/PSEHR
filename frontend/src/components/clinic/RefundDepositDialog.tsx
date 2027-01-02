@@ -36,16 +36,15 @@ export function RefundDepositDialog({ open, onClose, onDone }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  async function load(idNo: string) {
+  async function load(idNo: string, cardName: string) {
+    const who = cardName ? `讀到「${cardName}」的卡，` : "卡已讀到，";
     setBusy(true);
-    setNote("");
+    setNote(`${who}正在查還沒退的押單…`);
     try {
       const res = await fetchOpenDeposits(idNo);
       setItems(res.items);
       setPicked(res.items.length === 1 ? res.items[0].encounterId : "");
-      if (!res.items.length) {
-        setNote("這張身分證沒有還沒退的押單。");
-      }
+      setNote(res.items.length ? "" : `${who}但沒有查到還沒退的押單。${res.since ? `只查 ${roc(res.since)} 以後，已經產過申報檔的月份不查。` : ""}`);
     } catch (e) {
       setItems([]);
       setNote(e instanceof Error ? e.message : "查不到押單");
@@ -56,7 +55,7 @@ export function RefundDepositDialog({ open, onClose, onDone }: Props) {
 
   const onRead = async () => {
     setBusy(true);
-    setNote("");
+    setNote("正在讀卡，卡片先不要拔…");
     try {
       const card = await readCardProfile();
       const id = (card.profile?.idNo || "").trim().toUpperCase();
@@ -64,7 +63,7 @@ export function RefundDepositDialog({ open, onClose, onDone }: Props) {
         setNote(card.note || "讀不到健保卡身分證");
         return;
       }
-      await load(id);
+      await load(id, (card.profile?.patientName || "").trim());
     } catch (e) {
       setNote(e instanceof Error ? e.message : "讀卡失敗");
     } finally {
@@ -96,7 +95,7 @@ export function RefundDepositDialog({ open, onClose, onDone }: Props) {
     <HisXpDialog open={open} title="退押" onClose={onClose} width={560}>
       <div className="flex flex-col gap-2 text-[13px] text-black">
         <p>
-          插入這位的健保卡。這個月的申報還沒送出之前，押金都可以退。取到就醫序號後，押金用現金退回，算在今天的費用統計（還單）；選「不入現金帳」就不算。
+          插入這位的健保卡。可以退當月的押金；上個月的申報檔還沒產出之前，上個月的也可以退。取到就醫序號後，押金用現金退回，算在今天的費用統計（還單）；選「不入現金帳」就不算。
         </p>
         <div className="flex gap-2">
           <button type="button" className="border px-3 py-1 font-bold" disabled={busy || !picked} onClick={() => void onRefund(true)}>
